@@ -1,0 +1,28 @@
+# WallMuse
+
+See your artwork hanging on a wall at real size before you sell, print or frame it. Built for iPhone and iPad (Safari), and it also works on a computer.
+
+## Put it on your iPhone or iPad
+1. Open the WallMuse link in **Safari**.
+2. Tap the **Share** button, then **Add to Home Screen**.
+3. Open WallMuse from its new icon. It runs full screen like an app.
+
+Your artworks, room photos and projects are stored on that device only.
+
+## How to use it
+- **+ button**: add a photo of your artwork, crop it, then type its real size.
+- **Artwork**: your library of artworks with their sizes. Tap a + spot on the wall, then tap an artwork to hang it there. Tap ⋮ to rename, resize, crop or delete.
+- **Interiors**: pick a room (All, Recommended, My interiors, Favorites). Tap the heart to favourite. Add your own room photo. Under it:
+  - **Views**: Straight or Angled.
+  - **Colors**: repaint the wall, or pick any colour.
+  - **Scale**: how wide the wall is, so sizes are true to life.
+- **Frames**: No frame (with side colour: pick, image wrap, white, black), Gallery frames with mats, Float frames and Classic frames. Adjust frame width, mat and mat colour.
+- **Layouts**: single, side by side, stacked, three in a row, grids and salon walls. Change the space between pieces.
+- **AR button**: camera view that shows your art over your real wall (needs the web link, not the file).
+- **Export**: Wide, Square or Portrait image. On iPhone use **Save or share** to save it to Photos.
+- **Menu (☰)**: project name, Save project, My projects, New mockup, cm or inches.
+
+## Files
+- `index.html`, `styles.css`, `app.js`: the app
+- `scenes.js`: the rooms, all drawn with code
+- `manifest.json`, `icon-180.png`, `icon-512.png`: home screen icon

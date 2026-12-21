@@ -1,0 +1,1954 @@
+/* WallMuse: preview your artwork on a wall at real size. */
+(() => {
+  'use strict';
+
+  const W = 1600, H = 1000;
+  const CM_PER_IN = 2.54;
+  const $ = (id) => document.getElementById(id);
+  const SCENES = window.WM_SCENES;
+  const shade = window.WM_shade;
+  const canvas = $('canvas');
+  const ctx = canvas.getContext('2d');
+  const video = $('video');
+
+  /* ---------------- catalogue ---------------- */
+  const FRAME_COLORS = {
+    black: { base: '#1f1f21', light: '#47474b', dark: '#0c0c0d' },
+    white: { base: '#efece6', light: '#ffffff', dark: '#c6c2b9' },
+    oak: { base: '#b88a57', light: '#d6ab76', dark: '#8a6237', grain: true },
+    walnut: { base: '#5e3d28', light: '#7c543b', dark: '#3a2416', grain: true },
+    gold: { base: '#c39a43', light: '#f2da8e', dark: '#87661f', gilt: true },
+    silver: { base: '#a9adb2', light: '#e8eaec', dark: '#6f7378', gilt: true },
+    brass: { base: '#b08d57', light: '#dcc08a', dark: '#7a5f33' },
+  };
+  const FRAMES = [
+    { id: 'none', cat: 'none', label: 'No frame', depth: 3.8 },
+    { id: 'g-black', cat: 'gallery', label: 'Black', color: 'black', width: 2, mat: 5, depth: 2.5 },
+    { id: 'g-white', cat: 'gallery', label: 'White', color: 'white', width: 2, mat: 5, depth: 2.5 },
+    { id: 'g-oak', cat: 'gallery', label: 'Oak', color: 'oak', width: 2.2, mat: 5, depth: 2.5 },
+    { id: 'g-walnut', cat: 'gallery', label: 'Walnut', color: 'walnut', width: 2.2, mat: 5, depth: 2.5 },
+    { id: 'f-black', cat: 'float', label: 'Black float', color: 'black', width: 1.2, gap: 1, depth: 3.5 },
+    { id: 'f-white', cat: 'float', label: 'White float', color: 'white', width: 1.2, gap: 1, depth: 3.5 },
+    { id: 'f-oak', cat: 'float', label: 'Oak float', color: 'oak', width: 1.2, gap: 1, depth: 3.5 },
+    { id: 'f-brass', cat: 'float', label: 'Brass float', color: 'brass', width: 1, gap: 1, depth: 3.5 },
+    { id: 'c-gold', cat: 'classic', label: 'Gold', color: 'gold', width: 6, mat: 0, depth: 4.5 },
+    { id: 'c-silver', cat: 'classic', label: 'Silver', color: 'silver', width: 6, mat: 0, depth: 4.5 },
+    { id: 'c-walnut', cat: 'classic', label: 'Walnut', color: 'walnut', width: 5, mat: 6, depth: 4 },
+  ];
+  const frameDef = (id) => FRAMES.find((f) => f.id === id) || FRAMES[0];
+  const FRAME_FILTERS = [['all', 'All'], ['gallery', 'Gallery'], ['float', 'Float'], ['classic', 'Classic']];
+  const MAT_COLORS = ['#f6f3ec', '#ffffff', '#e9e2d3', '#d4cfc6', '#2b2b2b', '#1e3a34'];
+  const WALL_COLORS = [
+    ['#f4f2ee', 'White'], ['#ece3d5', 'Cream'], ['#d8d2c8', 'Greige'], ['#b9b5ad', 'Stone'], ['#c9d3c3', 'Sage'],
+    ['#aebfcb', 'Mist blue'], ['#e3c9bd', 'Blush'], ['#c98a6a', 'Terracotta'], ['#3a5a4d', 'Forest'], ['#2e3a4f', 'Navy'],
+    ['#4a4a4c', 'Charcoal'],
+  ];
+  const INTERIOR_FILTERS = [['all', 'All'], ['recommended', 'Recommended'], ['mine', 'My interiors'], ['favorites', 'Favorites']];
+  const RATIOS = [['Free', 0], ['1:1', 1], ['4:5', 4 / 5], ['5:4', 5 / 4], ['3:4', 3 / 4], ['4:3', 4 / 3], ['2:3', 2 / 3], ['3:2', 3 / 2], ['16:9', 16 / 9]];
+  // Layouts are columns of [width, height] spots in cm, placed left to right.
+  const LAYOUTS = [
+    { id: 'single', cols: [[[50, 60]]] },
+    { id: 'pair', cols: [[[40, 50]], [[40, 50]]] },
+    { id: 'stack', cols: [[[45, 32], [45, 32]]] },
+    { id: 'trio', cols: [[[35, 45]], [[35, 45]], [[35, 45]]] },
+    { id: 'tall3', cols: [[[28, 70]], [[28, 70]], [[28, 70]]] },
+    { id: 'grid4', cols: [[[35, 35], [35, 35]], [[35, 35], [35, 35]]] },
+    { id: 'salon', cols: [[[55, 70]], [[30, 31], [30, 31]]] },
+    { id: 'salon5', cols: [[[25, 30], [25, 30]], [[50, 65]], [[25, 30], [25, 30]]] },
+    { id: 'grid6', cols: [[[28, 28], [28, 28]], [[28, 28], [28, 28]], [[28, 28], [28, 28]]] },
+  ];
+  const VIEWS = {
+    wide: { x: 0, y: 0, w: 1600, h: 1000 },
+    square: { x: 300, y: 0, w: 1000, h: 1000 },
+    portrait: { x: 400, y: 0, w: 800, h: 1000 },
+  };
+
+  let uid = 1;
+  const newId = (p) => (p || 'p') + Date.now().toString(36) + (uid++).toString(36) + Math.floor(Math.random() * 1e4).toString(36);
+
+  /* ---------------- state ---------------- */
+  const state = {
+    sceneId: SCENES[0].id,
+    interiorId: null,
+    wallColor: null,
+    view: 'straight',
+    wallWidthCm: SCENES[0].wallWidthCm,
+    pieces: [],
+    selectedId: null,
+    unit: 'cm',
+    projectId: null,
+    projectName: 'Untitled mockup',
+    layoutId: null,
+    layoutMoved: false,
+    gapCm: 8,
+    camera: false,
+    tab: 'artwork',
+    interiorFilter: 'all',
+    interiorSub: 'views',
+    frameFilter: 'all',
+  };
+  let library = []; // artworks, newest first
+  let interiors = []; // user room photos
+  let favorites = new Set(JSON.parse(localStorage.getItem('wm_favs') || '[]'));
+  let dirty = false;
+  let renderScale = 1;
+  let viewKey = 'wide';
+
+  /* ---------------- helpers ---------------- */
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const ppcm = () => W / state.wallWidthCm;
+  const toUnit = (cm) => (state.unit === 'cm' ? cm : cm / CM_PER_IN);
+  const fromUnit = (v) => (state.unit === 'cm' ? v : v * CM_PER_IN);
+  const round1 = (v) => Math.round(v * 10) / 10;
+  const fmt = (cm) => String(round1(toUnit(cm)));
+  const fmtWH = (w, h) => `${fmt(w)} x ${fmt(h)} ${state.unit}`;
+  const scene = () => SCENES.find((s) => s.id === state.sceneId) || SCENES[0];
+  const interior = () => interiors.find((i) => i.id === state.interiorId) || null;
+  const selected = () => state.pieces.find((p) => p.id === state.selectedId) || null;
+  const artById = (id) => library.find((a) => a.id === id) || null;
+  const artOf = (p) => (p._art !== undefined ? p._art : artById(p.artId));
+  const artH = (a) => a.widthCm * a.art.height / a.art.width;
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+  function artSize(p) {
+    const a = artOf(p);
+    if (a) return { w: a.widthCm, h: artH(a) };
+    return { w: p.wCm, h: p.hCm };
+  }
+  function artY() {
+    if (state.interiorId || state.camera) return H * 0.4;
+    return scene().artY;
+  }
+
+  function toast(msg, ms) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toast.t);
+    toast.t = setTimeout(() => t.classList.remove('show'), ms || 2800);
+  }
+  function seeded(seed) {
+    let s = 0;
+    for (let i = 0; i < seed.length; i++) s = (s * 31 + seed.charCodeAt(i)) >>> 0;
+    return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  }
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  const ICON_HEART = '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z"/></svg>';
+  const ICON_TRASH = '<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>';
+  const ICON_PICK = '<svg viewBox="0 0 24 24"><path d="M14 4l6 6-2 2-6-6zM12 6l-7 7v4h4l7-7"/></svg>';
+
+  /* ---------------- storage (IndexedDB, stays on this device) ---------------- */
+  const DB = {
+    p: null,
+    open() {
+      if (!this.p) {
+        this.p = new Promise((res, rej) => {
+          if (!window.indexedDB) { rej(new Error('Saving is not available in this browser.')); return; }
+          const r = indexedDB.open('wallmuse', 2);
+          r.onupgradeneeded = () => {
+            const d = r.result;
+            ['projects', 'artworks', 'interiors', 'session'].forEach((n) => {
+              if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath: 'id' });
+            });
+          };
+          r.onsuccess = () => res(r.result);
+          r.onerror = () => rej(r.error);
+        });
+        this.p.catch(() => { this.p = null; });
+      }
+      return this.p;
+    },
+    async run(store, mode, fn) {
+      const d = await this.open();
+      return new Promise((res, rej) => {
+        const tx = d.transaction(store, mode);
+        const req = fn(tx.objectStore(store));
+        tx.oncomplete = () => res(req ? req.result : undefined);
+        tx.onerror = () => rej(tx.error);
+        tx.onabort = () => rej(tx.error || new Error('Not enough storage space.'));
+      });
+    },
+    get(store, id) { return this.run(store, 'readonly', (s) => s.get(id)); },
+    all(store) { return this.run(store, 'readonly', (s) => s.getAll()); },
+    put(store, v) { return this.run(store, 'readwrite', (s) => s.put(v)); },
+    del(store, id) { return this.run(store, 'readwrite', (s) => s.delete(id)); },
+  };
+  const artRecord = (a) => ({ id: a.id, name: a.name, src: a.src, rotation: a.rotation, crop: a.crop, widthCm: a.widthCm, created: a.created });
+  function persistArt(a) {
+    clearTimeout(a._t);
+    a._t = setTimeout(() => DB.put('artworks', artRecord(a)).catch(() => {}), 400);
+  }
+
+  function snapshot() {
+    return {
+      sceneId: state.sceneId, interiorId: state.interiorId, wallColor: state.wallColor, view: state.view,
+      wallWidthCm: state.wallWidthCm, unit: state.unit, projectId: state.projectId, projectName: state.projectName,
+      layoutId: state.layoutId, layoutMoved: state.layoutMoved, gapCm: state.gapCm,
+      pieces: state.pieces.map((p) => ({
+        id: p.id, artId: p.artId || null, wCm: p.wCm, hCm: p.hCm, x: p.x, y: p.y, frame: p.frame, frameCm: p.frameCm,
+        matCm: p.matCm, matColor: p.matColor, sideColor: p.sideColor, tilt: p.tilt, shadow: p.shadow,
+      })),
+    };
+  }
+  function applySnapshot(s) {
+    state.sceneId = SCENES.some((x) => x.id === s.sceneId) ? s.sceneId : SCENES[0].id;
+    state.interiorId = s.interiorId && interiors.some((i) => i.id === s.interiorId) ? s.interiorId : null;
+    state.wallColor = s.wallColor || null;
+    state.view = s.view === 'angled' ? 'angled' : 'straight';
+    state.wallWidthCm = s.wallWidthCm || scene().wallWidthCm;
+    state.unit = s.unit === 'in' ? 'in' : 'cm';
+    state.projectId = s.projectId || null;
+    state.projectName = s.projectName || 'Untitled mockup';
+    state.layoutId = s.layoutId || null;
+    state.layoutMoved = !!s.layoutMoved;
+    state.gapCm = s.gapCm || 8;
+    state.pieces = (s.pieces || []).map((p) => makePiece(Object.assign({}, p, { artId: p.artId && artById(p.artId) ? p.artId : null })));
+    state.selectedId = null;
+  }
+  let sessionTimer = 0;
+  function markDirty() {
+    dirty = true;
+    $('saveState').textContent = state.projectId ? 'Changes not saved to project yet' : '';
+    clearTimeout(sessionTimer);
+    sessionTimer = setTimeout(() => {
+      DB.put('session', Object.assign({ id: 'current' }, snapshot())).catch(() => {});
+    }, 600);
+  }
+
+  /* ---------------- images ---------------- */
+  function loadImage(src) {
+    return new Promise((res, rej) => {
+      const i = new Image();
+      i.onload = () => res(i);
+      i.onerror = () => rej(new Error('This image could not be opened.'));
+      i.src = src;
+    });
+  }
+  function readFile(file) {
+    return new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(r.result);
+      r.onerror = () => rej(r.error);
+      r.readAsDataURL(file);
+    });
+  }
+  async function fileToImage(file, maxSide) {
+    const src0 = await readFile(file);
+    let img;
+    try { img = await loadImage(src0); } catch (e) {
+      throw new Error(`"${file.name}" isn't a supported image. Try a JPG or PNG.`);
+    }
+    const s = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+    if (s < 1 || !/^image\/(jpeg|png)$/.test(file.type)) {
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * s));
+      c.height = Math.max(1, Math.round(img.naturalHeight * s));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const png = /png|webp|gif|svg/.test(file.type);
+      const src = c.toDataURL(png ? 'image/png' : 'image/jpeg', 0.92);
+      return { src, img: await loadImage(src) };
+    }
+    return { src: src0, img };
+  }
+  function rotatedCanvas(img, rot) {
+    const sw = img.naturalWidth || img.width, sh = img.naturalHeight || img.height;
+    const swap = rot % 180 !== 0;
+    const c = document.createElement('canvas');
+    c.width = swap ? sh : sw;
+    c.height = swap ? sw : sh;
+    const g = c.getContext('2d');
+    g.translate(c.width / 2, c.height / 2);
+    g.rotate(rot * Math.PI / 180);
+    g.drawImage(img, -sw / 2, -sh / 2);
+    return c;
+  }
+  function buildArt(a) {
+    const r = rotatedCanvas(a.img, a.rotation);
+    const cx = Math.round(a.crop.x * r.width), cy = Math.round(a.crop.y * r.height);
+    const cw = Math.max(1, Math.round(a.crop.w * r.width)), ch = Math.max(1, Math.round(a.crop.h * r.height));
+    const c = document.createElement('canvas');
+    c.width = cw; c.height = ch;
+    c.getContext('2d').drawImage(r, cx, cy, cw, ch, 0, 0, cw, ch);
+    a.art = c;
+    const t = document.createElement('canvas');
+    const ts = 240 / Math.max(cw, ch);
+    t.width = Math.max(1, Math.round(cw * ts)); t.height = Math.max(1, Math.round(ch * ts));
+    t.getContext('2d').drawImage(c, 0, 0, t.width, t.height);
+    a.thumb = t;
+    // average edge colour, used by the side colour picker fallback
+    const g = t.getContext('2d');
+    try {
+      const d = g.getImageData(0, 0, 3, t.height).data;
+      let rr = 0, gg = 0, bb = 0, n = 0;
+      for (let i = 0; i < d.length; i += 4) { rr += d[i]; gg += d[i + 1]; bb += d[i + 2]; n++; }
+      a.edge = '#' + [rr, gg, bb].map((v) => Math.round(v / n).toString(16).padStart(2, '0')).join('');
+    } catch (e) { a.edge = '#888888'; }
+  }
+  async function hydrateArt(rec) {
+    const a = Object.assign({ rotation: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, widthCm: 50, name: 'Artwork', created: Date.now() }, rec);
+    a.img = await loadImage(a.src);
+    buildArt(a);
+    return a;
+  }
+  function defaultWidthFor(a, longCm) {
+    return a.art.width >= a.art.height ? longCm : longCm * a.art.width / a.art.height;
+  }
+  async function addArtwork(src, img, opts) {
+    const a = Object.assign({ id: newId('a'), name: nextArtName(), src, img, rotation: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, created: Date.now() }, opts || {});
+    buildArt(a);
+    if (!a.widthCm) a.widthCm = defaultWidthFor(a, 50);
+    library.unshift(a);
+    try { await DB.put('artworks', artRecord(a)); } catch (e) { toast('Could not store the artwork: ' + e.message); }
+    return a;
+  }
+  function nextArtName() {
+    let n = library.length + 1;
+    while (library.some((a) => a.name === `Artwork ${n}`)) n++;
+    return `Artwork ${n}`;
+  }
+
+  /* ---------------- pieces ---------------- */
+  function makePiece(opts) {
+    return Object.assign({
+      id: newId('p'), artId: null, wCm: 35, hCm: 35, x: W / 2, y: artY(),
+      frame: 'none', frameCm: 2, matCm: 0, matColor: MAT_COLORS[0], sideColor: 'wrap', tilt: 0, shadow: true,
+    }, opts || {});
+  }
+  function styleFrom(p) {
+    return p ? { frame: p.frame, frameCm: p.frameCm, matCm: p.matCm, matColor: p.matColor, sideColor: p.sideColor, shadow: p.shadow } : {};
+  }
+
+  function pieceDims(p, k) {
+    k = k || ppcm();
+    const f = frameDef(p.frame);
+    const s = artSize(p);
+    const aw = s.w * k, ah = s.h * k;
+    const border = f.cat === 'none' ? 0 : p.frameCm * k;
+    const gap = f.cat === 'float' ? f.gap * k : 0;
+    const mat = (f.cat === 'gallery' || f.cat === 'classic') ? p.matCm * k : 0;
+    const inset = border + gap + mat;
+    return { k, f, aw, ah, border, gap, mat, ow: aw + 2 * inset, oh: ah + 2 * inset };
+  }
+
+  /* ---------------- scene layers ---------------- */
+  const layerCache = new Map();
+  function sceneLayers(sc, scale, color) {
+    const key = `${sc.id}@${scale}@${color || ''}`;
+    if (layerCache.has(key)) return layerCache.get(key);
+    const mk = (layer) => {
+      const c = document.createElement('canvas');
+      c.width = Math.round(W * scale); c.height = Math.round(H * scale);
+      const g = c.getContext('2d');
+      g.scale(scale, scale);
+      window.WM_drawScene(sc, g, layer, color);
+      return c;
+    };
+    const v = { back: mk('back'), front: mk('front') };
+    if (layerCache.size > 40) layerCache.clear();
+    layerCache.set(key, v);
+    return v;
+  }
+
+  /* ---------------- drawing ---------------- */
+  function drawFrame(g, f, hw, hh, b, seed) {
+    const ix = hw - b, iy = hh - b;
+    const sides = [
+      { pts: [[-hw, -hh], [hw, -hh], [ix, -iy], [-ix, -iy]], c0: f.light, c1: f.base, gl: [0, -hh, 0, -iy] },
+      { pts: [[hw, -hh], [hw, hh], [ix, iy], [ix, -iy]], c0: f.base, c1: f.dark, gl: [hw, 0, ix, 0] },
+      { pts: [[hw, hh], [-hw, hh], [-ix, iy], [ix, iy]], c0: f.base, c1: f.dark, gl: [0, hh, 0, iy] },
+      { pts: [[-hw, hh], [-hw, -hh], [-ix, -iy], [-ix, iy]], c0: f.light, c1: f.base, gl: [-hw, 0, -ix, 0] },
+    ];
+    for (const s of sides) {
+      g.beginPath();
+      g.moveTo(s.pts[0][0], s.pts[0][1]);
+      for (let i = 1; i < 4; i++) g.lineTo(s.pts[i][0], s.pts[i][1]);
+      g.closePath();
+      const gr = g.createLinearGradient(s.gl[0], s.gl[1], s.gl[2], s.gl[3]);
+      gr.addColorStop(0, s.c0);
+      gr.addColorStop(1, s.c1);
+      g.fillStyle = gr;
+      g.fill();
+    }
+    g.save();
+    g.beginPath();
+    g.rect(-hw, -hh, hw * 2, hh * 2);
+    g.rect(-ix, -iy, ix * 2, iy * 2);
+    g.clip('evenodd');
+    if (f.grain) {
+      const rnd = seeded(seed);
+      g.lineWidth = Math.max(0.6, b * 0.03);
+      for (let i = 0; i < 26; i++) {
+        const t = rnd();
+        g.strokeStyle = `rgba(40,20,5,${0.06 + rnd() * 0.1})`;
+        const yo = -hh + t * b, yb = hh - t * b;
+        g.beginPath(); g.moveTo(-hw, yo); g.lineTo(hw, yo + (rnd() - 0.5) * 2); g.stroke();
+        g.beginPath(); g.moveTo(-hw, yb); g.lineTo(hw, yb + (rnd() - 0.5) * 2); g.stroke();
+        const xo = -hw + rnd() * b, xr = hw - rnd() * b;
+        g.beginPath(); g.moveTo(xo, -hh); g.lineTo(xo + (rnd() - 0.5) * 2, hh); g.stroke();
+        g.beginPath(); g.moveTo(xr, -hh); g.lineTo(xr + (rnd() - 0.5) * 2, hh); g.stroke();
+      }
+    }
+    if (f.gilt) {
+      const m = b * 0.45;
+      g.strokeStyle = 'rgba(255,255,240,0.45)';
+      g.lineWidth = b * 0.12;
+      g.strokeRect(-hw + m, -hh + m, (hw - m) * 2, (hh - m) * 2);
+      g.strokeStyle = 'rgba(0,0,0,0.18)';
+      g.lineWidth = b * 0.06;
+      g.strokeRect(-hw + m * 1.5, -hh + m * 1.5, (hw - m * 1.5) * 2, (hh - m * 1.5) * 2);
+    }
+    g.restore();
+    g.strokeStyle = 'rgba(0,0,0,0.35)';
+    g.lineWidth = Math.max(0.8, b * 0.05);
+    g.strokeRect(-ix, -iy, ix * 2, iy * 2);
+    g.strokeStyle = 'rgba(0,0,0,0.25)';
+    g.lineWidth = 1;
+    g.strokeRect(-hw, -hh, hw * 2, hh * 2);
+  }
+
+  function drawPlaceholder(g, w, h) {
+    g.fillStyle = '#fbfbfa';
+    g.fillRect(-w / 2, -h / 2, w, h);
+    const m = Math.min(w, h);
+    g.strokeStyle = '#8b9099';
+    g.lineWidth = m * 0.06;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(-m * 0.25, 0); g.lineTo(m * 0.25, 0);
+    g.moveTo(0, -m * 0.25); g.lineTo(0, m * 0.25);
+    g.stroke();
+  }
+
+  // the side of the piece that faces the viewer in the angled view
+  function drawSideFace(g, p, d, a) {
+    const hw = d.ow / 2, hh = d.oh / 2;
+    const dw = d.f.depth * d.k * 0.45;
+    g.save();
+    g.beginPath();
+    g.moveTo(-hw, -hh);
+    g.lineTo(-hw - dw, -hh + dw * 0.22);
+    g.lineTo(-hw - dw, hh - dw * 0.22);
+    g.lineTo(-hw, hh);
+    g.closePath();
+    g.clip();
+    if (d.f.cat === 'none') {
+      if (p.sideColor === 'wrap' && a) {
+        g.drawImage(a.art, 0, 0, Math.max(2, a.art.width * 0.04), a.art.height, -hw - dw, -hh, dw, d.oh);
+      } else {
+        g.fillStyle = p.sideColor === 'wrap' ? '#fbfbfa' : p.sideColor;
+        g.fillRect(-hw - dw, -hh, dw, d.oh);
+      }
+      g.fillStyle = 'rgba(0,0,0,0.16)';
+    } else {
+      g.fillStyle = FRAME_COLORS[d.f.color].dark;
+      g.fillRect(-hw - dw, -hh, dw, d.oh);
+      g.fillStyle = 'rgba(0,0,0,0.12)';
+    }
+    g.fillRect(-hw - dw, -hh, dw, d.oh);
+    g.restore();
+  }
+
+  function drawPiece(g, p, k, angled) {
+    const d = pieceDims(p, k);
+    const hw = d.ow / 2, hh = d.oh / 2;
+    const a = artOf(p);
+    g.save();
+    g.translate(p.x, p.y);
+    g.rotate(p.tilt * Math.PI / 180);
+
+    if (p.shadow) {
+      const depth = d.f.cat === 'none' ? 1.5 : 1;
+      g.save();
+      g.shadowColor = 'rgba(0,0,0,0.38)';
+      g.shadowBlur = Math.max(6, d.k * 4 * depth) * renderScale;
+      g.shadowOffsetX = d.k * (angled ? 2.6 : 1.2) * depth * renderScale;
+      g.shadowOffsetY = d.k * 2.6 * depth * renderScale;
+      g.fillStyle = '#777';
+      g.fillRect(-hw, -hh, d.ow, d.oh);
+      g.restore();
+    }
+    if (angled) drawSideFace(g, p, d, a);
+
+    const colors = d.f.color ? FRAME_COLORS[d.f.color] : null;
+    if (d.border > 0) drawFrame(g, colors, hw, hh, d.border, p.id);
+    const ix = hw - d.border, iy = hh - d.border;
+
+    if (d.gap > 0) {
+      const gr = g.createLinearGradient(-ix, -iy, ix, iy);
+      gr.addColorStop(0, '#0d0d0e'); gr.addColorStop(1, '#262628');
+      g.fillStyle = gr;
+      g.fillRect(-ix, -iy, ix * 2, iy * 2);
+      g.save();
+      g.shadowColor = 'rgba(0,0,0,0.6)';
+      g.shadowBlur = d.k * 0.8 * renderScale;
+      g.shadowOffsetX = d.k * 0.25 * renderScale;
+      g.shadowOffsetY = d.k * 0.35 * renderScale;
+      g.fillStyle = '#333';
+      g.fillRect(-d.aw / 2, -d.ah / 2, d.aw, d.ah);
+      g.restore();
+    }
+
+    const mw = d.aw / 2 + d.mat, mh = d.ah / 2 + d.mat;
+    if (d.mat > 0) {
+      g.fillStyle = p.matColor || MAT_COLORS[0];
+      g.fillRect(-mw, -mh, mw * 2, mh * 2);
+    }
+    if (a) g.drawImage(a.art, -d.aw / 2, -d.ah / 2, d.aw, d.ah);
+    else drawPlaceholder(g, d.aw, d.ah);
+
+    if (d.mat > 0) {
+      const lw = Math.max(1, 0.35 * d.k);
+      g.strokeStyle = 'rgba(255,255,250,0.95)';
+      g.lineWidth = lw;
+      g.strokeRect(-d.aw / 2 - lw / 2, -d.ah / 2 - lw / 2, d.aw + lw, d.ah + lw);
+      g.strokeStyle = 'rgba(0,0,0,0.12)';
+      g.lineWidth = 1;
+      g.strokeRect(-d.aw / 2 - lw, -d.ah / 2 - lw, d.aw + lw * 2, d.ah + lw * 2);
+    }
+    if (d.border > 0 && d.gap === 0) {
+      const s = Math.min(1.2 * d.k, Math.min(ix, iy));
+      let gr = g.createLinearGradient(0, -iy, 0, -iy + s);
+      gr.addColorStop(0, 'rgba(0,0,0,0.28)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(-ix, -iy, ix * 2, s);
+      gr = g.createLinearGradient(-ix, 0, -ix + s, 0);
+      gr.addColorStop(0, 'rgba(0,0,0,0.22)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(-ix, -iy, s, iy * 2);
+    }
+    if (d.f.cat === 'none' && a) {
+      const lw = Math.max(1, 0.4 * d.k);
+      g.strokeStyle = 'rgba(0,0,0,0.12)';
+      g.lineWidth = lw;
+      g.strokeRect(-hw + lw / 2, -hh + lw / 2, d.ow - lw, d.oh - lw);
+    }
+    const lg = g.createLinearGradient(-hw, -hh, hw, hh);
+    lg.addColorStop(0, 'rgba(255,255,255,0.07)');
+    lg.addColorStop(1, 'rgba(0,0,0,0.07)');
+    g.fillStyle = lg;
+    g.fillRect(-hw, -hh, d.ow, d.oh);
+    g.restore();
+  }
+
+  function uiScale() {
+    const w = canvas.clientWidth;
+    return w ? VIEWS[viewKey].w / w : 1;
+  }
+  function handlePos(p) {
+    const d = pieceDims(p), u = uiScale();
+    return { x: d.ow / 2 + 4 * u, y: d.oh / 2 + 4 * u };
+  }
+  function drawSelection(g, p) {
+    const d = pieceDims(p), u = uiScale();
+    g.save();
+    g.translate(p.x, p.y);
+    g.rotate(p.tilt * Math.PI / 180);
+    g.strokeStyle = '#e2674e';
+    g.lineWidth = 2.5 * u;
+    g.setLineDash([9 * u, 6 * u]);
+    g.strokeRect(-d.ow / 2 - 4 * u, -d.oh / 2 - 4 * u, d.ow + 8 * u, d.oh + 8 * u);
+    g.setLineDash([]);
+    const h = handlePos(p);
+    g.beginPath();
+    g.arc(h.x, h.y, 10 * u, 0, Math.PI * 2);
+    g.fillStyle = '#fff';
+    g.fill();
+    g.lineWidth = 3 * u;
+    g.stroke();
+    g.restore();
+    const s = artSize(p);
+    const label = fmtWH(s.w, s.h);
+    g.save();
+    g.font = `600 ${14 * u}px "Segoe UI", system-ui, -apple-system, sans-serif`;
+    const tw = g.measureText(label).width;
+    const lx = p.x, ly = Math.min(H - 20 * u, p.y + d.oh / 2 + 30 * u);
+    const bw = tw + 22 * u, bh = 26 * u;
+    g.fillStyle = 'rgba(20,20,22,0.85)';
+    g.beginPath();
+    if (g.roundRect) g.roundRect(lx - bw / 2, ly - bh / 2, bw, bh, 13 * u); else g.rect(lx - bw / 2, ly - bh / 2, bw, bh);
+    g.fill();
+    g.fillStyle = '#fff';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(label, lx, ly + 0.5 * u);
+    g.restore();
+  }
+
+  function coverDraw(g, img, iw, ih) {
+    const s = Math.max(W / iw, H / ih);
+    const dw = iw * s, dh = ih * s;
+    g.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  }
+  function drawBackground(g, scale, front) {
+    if (state.camera) {
+      if (!front) {
+        g.fillStyle = '#222'; g.fillRect(0, 0, W, H);
+        if (video.readyState >= 2 && video.videoWidth) coverDraw(g, video, video.videoWidth, video.videoHeight);
+      }
+      return;
+    }
+    const it = interior();
+    if (it) {
+      if (!front) coverDraw(g, it.img, it.img.width, it.img.height);
+      return;
+    }
+    const L = sceneLayers(scene(), scale, state.wallColor);
+    g.drawImage(front ? L.front : L.back, 0, 0, W, H);
+  }
+
+  // Compose the straight-on picture of the wall in "flat" coordinates (1600 x 1000).
+  function composeFlat(c, scale, forExport) {
+    const w = Math.round(W * scale), h = Math.round(H * scale);
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const g = c.getContext('2d');
+    renderScale = scale;
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    g.clearRect(0, 0, W, H);
+    const angled = isAngled();
+    drawBackground(g, scale, false);
+    state.pieces.forEach((p) => drawPiece(g, p, null, angled));
+    drawBackground(g, scale, true);
+    const s = selected();
+    if (s && !forExport) drawSelection(g, s);
+    renderScale = 1;
+    return c;
+  }
+
+  /* angled view: the wall is turned away to the right (a perspective transform) */
+  const ANG = { k: 1.12, r: 0.68, cy: H * 0.42 };
+  const angB = () => (1 / ANG.r - 1) / W;
+  const isAngled = () => state.view === 'angled' && !state.camera;
+  function fwd(x, y) { const den = 1 + angB() * x; return { x: ANG.k * x / den, y: ANG.cy + (y - ANG.cy) / den }; }
+  function inv(X, Y) { const b = angB(); const x = X / (ANG.k - b * X); return { x, y: ANG.cy + (Y - ANG.cy) * (1 + b * x) }; }
+  function warpInfo() {
+    const it = interior();
+    if (it) return { fy: H, wall: '#bdb8b0', floor: '#7d776e' };
+    const sc = scene();
+    const wallC = state.wallColor ? shade(state.wallColor, -0.12) : shade(sc.wall[1], -0.1);
+    return { fy: sc.floorY, wall: wallC, floor: sc.floor };
+  }
+  function warp(src, dst, scale) {
+    const w = src.width, h = src.height;
+    if (dst.width !== w || dst.height !== h) { dst.width = w; dst.height = h; }
+    const g = dst.getContext('2d');
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    const info = warpInfo();
+    g.fillStyle = '#efede8';
+    g.fillRect(0, 0, W, H);
+    const fl = fwd(0, info.fy), fr = fwd(W, info.fy);
+    g.fillStyle = info.floor;
+    g.beginPath();
+    g.moveTo(fl.x, fl.y); g.lineTo(fr.x, fr.y); g.lineTo(W, H * 0.98); g.lineTo(W, H); g.lineTo(0, H);
+    g.closePath(); g.fill();
+    const step = 4;
+    for (let x = 0; x < W; x += step) {
+      const x1 = Math.min(W, x + step);
+      const a = fwd(x, 0), b = fwd(x1, 0), bot = fwd(x, H);
+      g.drawImage(src, x * scale, 0, (x1 - x) * scale, h, a.x, a.y, b.x - a.x + 0.7, bot.y - a.y);
+    }
+    // side wall coming towards the viewer
+    const t = fwd(W, 0);
+    const gr = g.createLinearGradient(t.x, 0, W, 0);
+    gr.addColorStop(0, shade(info.wall, -0.12));
+    gr.addColorStop(1, shade(info.wall, 0.05));
+    g.fillStyle = gr;
+    g.beginPath();
+    g.moveTo(t.x, t.y); g.lineTo(W, -H * 0.12);
+    g.lineTo(W, info.fy >= H ? H : H * 0.98);
+    g.lineTo(fr.x, info.fy >= H ? fwd(W, H).y : fr.y);
+    g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(0,0,0,0.18)';
+    g.lineWidth = 3;
+    g.beginPath(); g.moveTo(t.x, t.y); g.lineTo(fr.x, info.fy >= H ? fwd(W, H).y : fr.y); g.stroke();
+    // light vignette
+    const vg = g.createRadialGradient(W * 0.45, H * 0.45, H * 0.3, W * 0.45, H * 0.45, W * 0.75);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.25)');
+    g.fillStyle = vg; g.fillRect(0, 0, W, H);
+    return dst;
+  }
+
+  const flatMain = document.createElement('canvas');
+  const warpMain = document.createElement('canvas');
+  function renderInto(out, scale, forExport, vk, bufs) {
+    const v = VIEWS[vk];
+    const flat = composeFlat(bufs[0], scale, forExport);
+    const src = isAngled() ? warp(flat, bufs[1], scale) : flat;
+    const ow = Math.round(v.w * scale), oh = Math.round(v.h * scale);
+    if (out.width !== ow || out.height !== oh) { out.width = ow; out.height = oh; }
+    const g = out.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(src, v.x * scale, v.y * scale, ow, oh, 0, 0, ow, oh);
+  }
+  let raf = 0;
+  function requestRender() {
+    if (raf) return;
+    raf = requestAnimationFrame(() => { raf = 0; renderInto(canvas, 1, false, viewKey, [flatMain, warpMain]); });
+  }
+  function renderExport(vk, scale) {
+    const out = document.createElement('canvas');
+    renderInto(out, scale, true, vk, [document.createElement('canvas'), document.createElement('canvas')]);
+    return out;
+  }
+
+  /* ---------------- stage sizing ---------------- */
+  function fitStage() {
+    const col = $('stageCol');
+    const cs = getComputedStyle(col);
+    const cw = col.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const ch = col.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    if (cw <= 0 || ch <= 0) return;
+    viewKey = cw / ch >= 1.25 ? 'wide' : 'square';
+    const v = VIEWS[viewKey];
+    const ar = v.w / v.h;
+    const w = Math.min(cw, ch * ar);
+    $('stage').style.width = Math.floor(w) + 'px';
+    $('stage').style.height = Math.floor(w / ar) + 'px';
+    requestRender();
+  }
+  window.addEventListener('resize', () => { fitStage(); if (!$('cropModal').hidden) layoutCrop(); });
+  if (window.ResizeObserver) new ResizeObserver(fitStage).observe($('stageCol'));
+
+  /* ---------------- canvas interaction ---------------- */
+  function toFlat(e) {
+    const r = canvas.getBoundingClientRect();
+    const v = VIEWS[viewKey];
+    let x = v.x + (e.clientX - r.left) * v.w / r.width;
+    let y = v.y + (e.clientY - r.top) * v.h / r.height;
+    if (isAngled()) { const q = inv(x, y); x = q.x; y = q.y; }
+    return { x, y };
+  }
+  function toLocal(p, pt) {
+    const a = -p.tilt * Math.PI / 180;
+    const dx = pt.x - p.x, dy = pt.y - p.y;
+    return { x: dx * Math.cos(a) - dy * Math.sin(a), y: dx * Math.sin(a) + dy * Math.cos(a) };
+  }
+  function hitHandle(p, pt) {
+    const h = handlePos(p), l = toLocal(p, pt);
+    return Math.hypot(l.x - h.x, l.y - h.y) < 20 * uiScale();
+  }
+  function hitPiece(pt) {
+    for (let i = state.pieces.length - 1; i >= 0; i--) {
+      const p = state.pieces[i], d = pieceDims(p), l = toLocal(p, pt);
+      if (Math.abs(l.x) <= d.ow / 2 && Math.abs(l.y) <= d.oh / 2) return p;
+    }
+    return null;
+  }
+  function scaleSize(p, start, ratio) {
+    const a = artOf(p);
+    if (a) { a.widthCm = clamp(start.w * ratio, 3, 600); persistArt(a); }
+    else { p.wCm = clamp(start.w * ratio, 3, 600); p.hCm = clamp(start.h * ratio, 3, 600); }
+  }
+
+  const pointers = new Map();
+  let drag = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    canvas.setPointerCapture(e.pointerId);
+    const s = selected();
+    if (pointers.size === 2 && s) {
+      const [a, b] = [...pointers.values()];
+      drag = { mode: 'pinch', p: s, startDist: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), start: artSize(s) };
+      return;
+    }
+    if (pointers.size > 1) return;
+    const pt = toFlat(e);
+    if (s && hitHandle(s, pt)) {
+      const l = toLocal(s, pt);
+      drag = { mode: 'resize', p: s, startDist: Math.max(1, Math.hypot(l.x, l.y)), start: artSize(s) };
+    } else {
+      const p = hitPiece(pt);
+      if (p) {
+        const wasSel = state.selectedId === p.id;
+        state.selectedId = p.id;
+        drag = { mode: 'move', p, ox: pt.x - p.x, oy: pt.y - p.y, sx: pt.x, sy: pt.y, moved: false };
+        if (!p.artId && !wasSel) { setTab('artwork'); toast('Now tap an artwork below to hang it here.'); }
+      } else {
+        state.selectedId = null;
+        drag = null;
+      }
+      refreshPanels();
+    }
+    requestRender();
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const pt = toFlat(e);
+    if (!drag) {
+      if (e.pointerType === 'mouse') {
+        const s = selected();
+        canvas.style.cursor = s && hitHandle(s, pt) ? 'nwse-resize' : hitPiece(pt) ? 'move' : 'default';
+      }
+      return;
+    }
+    const p = drag.p;
+    if (drag.mode === 'move') {
+      if (!drag.moved && Math.hypot(pt.x - drag.sx, pt.y - drag.sy) < 4 * uiScale()) return;
+      drag.moved = true;
+      p.x = clamp(pt.x - drag.ox, 0, W);
+      p.y = clamp(pt.y - drag.oy, 0, H);
+      state.layoutMoved = true;
+    } else if (drag.mode === 'resize') {
+      const l = toLocal(p, pt);
+      scaleSize(p, drag.start, Math.hypot(l.x, l.y) / drag.startDist);
+      updateSizeFields();
+    } else if (drag.mode === 'pinch' && pointers.size >= 2) {
+      const [a, b] = [...pointers.values()];
+      scaleSize(p, drag.start, Math.hypot(a.x - b.x, a.y - b.y) / drag.startDist);
+      updateSizeFields();
+    }
+    markDirty();
+    requestRender();
+  });
+  const endPointer = (e) => {
+    pointers.delete(e.pointerId);
+    if (drag && (drag.mode !== 'pinch' || pointers.size < 2)) {
+      if (drag.mode !== 'move' || drag.moved) renderLibrary();
+      drag = null;
+    }
+  };
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveProject(); return; }
+    if (e.key === 'Escape') {
+      if (!$('cropModal').hidden) { closeCrop(null); return; }
+      ['projectsModal', 'exportModal', 'artModal', 'drawer'].forEach((id) => { $(id).hidden = true; });
+      return;
+    }
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (document.querySelector('.modal:not([hidden])')) return;
+    const s = selected();
+    if (!s) return;
+    const step = e.shiftKey ? 10 : 2;
+    const moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+    if (moves[e.key]) {
+      e.preventDefault();
+      s.x = clamp(s.x + moves[e.key][0], 0, W);
+      s.y = clamp(s.y + moves[e.key][1], 0, H);
+      state.layoutMoved = true;
+      markDirty();
+      requestRender();
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      removePiece(s);
+    }
+  });
+
+  /* ---------------- tabs ---------------- */
+  function setTab(t) {
+    state.tab = t;
+    document.querySelectorAll('#tabbar [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+    document.querySelectorAll('.tab-panel').forEach((p) => { p.hidden = p.dataset.panel !== t; });
+    renderTab();
+  }
+  document.querySelectorAll('#tabbar [data-tab]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+  function renderTab() {
+    if (state.tab === 'artwork') { renderLibrary(); renderSelPanel(); }
+    else if (state.tab === 'interiors') renderInteriors();
+    else if (state.tab === 'frames') renderFrames();
+    else if (state.tab === 'layouts') renderLayouts();
+  }
+
+  /* ---------------- artwork tab ---------------- */
+  function renderLibrary() {
+    const box = $('artLibrary');
+    box.textContent = '';
+    const s = selected();
+    if (!library.length) {
+      const add = el('label', 'art-card add-card');
+      const th = el('div', 'thumb', '+');
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true; inp.hidden = true;
+      inp.addEventListener('change', (e) => onArtFiles(e.target));
+      const meta = el('div', 'meta');
+      meta.append(el('div', 'name', 'Add artwork'));
+      add.append(th, meta, inp);
+      box.append(add);
+    }
+    library.forEach((a) => {
+      const card = el('div', 'art-card' + (s && s.artId === a.id ? ' on' : ''));
+      card.setAttribute('role', 'button');
+      card.tabIndex = 0;
+      const th = el('div', 'thumb');
+      const c = document.createElement('canvas');
+      c.width = a.thumb.width; c.height = a.thumb.height;
+      c.getContext('2d').drawImage(a.thumb, 0, 0);
+      th.append(c);
+      const meta = el('div', 'meta');
+      const info = el('div');
+      info.append(el('div', 'name', a.name), el('div', 'size', fmtWH(a.widthCm, artH(a))));
+      const dots = el('button', 'dots', '⋮');
+      dots.setAttribute('aria-label', 'Artwork details');
+      dots.addEventListener('click', (e) => { e.stopPropagation(); openArtModal(a); });
+      meta.append(info, dots);
+      card.append(th, meta);
+      card.addEventListener('click', () => placeArt(a.id));
+      card.addEventListener('keydown', (e) => { if (e.key === 'Enter') placeArt(a.id); });
+      box.append(card);
+    });
+    const empty = state.pieces.filter((p) => !p.artId).length;
+    $('artHint').textContent = !library.length
+      ? 'Add a photo of your artwork with the + button.'
+      : s ? (s.artId ? 'Tap another artwork to swap it into the selected spot.' : 'Tap an artwork to hang it in the selected spot.')
+        : empty ? 'Tap a + on the wall, then pick an artwork.' : 'Tap an artwork to add it to the wall.';
+  }
+
+  function renderSelPanel() {
+    const p = selected();
+    $('selPanel').hidden = !p;
+    if (!p) return;
+    const a = artOf(p);
+    const s = artSize(p);
+    $('selTitle').textContent = a ? a.name : 'Empty spot';
+    $('selSub').textContent = `${fmtWH(s.w, s.h)} · ${frameDef(p.frame).label}`;
+    $('btnEditArt').hidden = !a;
+    document.querySelectorAll('.unit-label').forEach((x) => { x.textContent = `(${state.unit})`; });
+    updateSizeFields();
+    $('tilt').value = p.tilt;
+    $('tiltVal').textContent = `${p.tilt}°`;
+    $('shadow').checked = !!p.shadow;
+    const i = state.pieces.indexOf(p);
+    $('btnForward').disabled = i === state.pieces.length - 1;
+    $('btnBackward').disabled = i === 0;
+  }
+  function updateSizeFields(skip) {
+    const p = selected();
+    if (!p) return;
+    const s = artSize(p);
+    if (skip !== 'w' && document.activeElement !== $('wInput')) $('wInput').value = fmt(s.w);
+    if (skip !== 'h' && document.activeElement !== $('hInput')) $('hInput').value = fmt(s.h);
+    $('selSub').textContent = `${fmtWH(s.w, s.h)} · ${frameDef(p.frame).label}`;
+  }
+  function setSize(p, wCm, hCm) {
+    const a = artOf(p);
+    if (a) {
+      a.widthCm = clamp(wCm != null ? wCm : hCm * a.art.width / a.art.height, 1, 1000);
+      persistArt(a);
+    } else {
+      if (wCm != null) p.wCm = clamp(wCm, 1, 1000);
+      if (hCm != null) p.hCm = clamp(hCm, 1, 1000);
+    }
+    rearrangeIfLayout();
+    markDirty();
+    requestRender();
+  }
+  $('wInput').addEventListener('input', (e) => { const v = parseFloat(e.target.value); const p = selected(); if (p && v > 0) { setSize(p, fromUnit(v), null); updateSizeFields('w'); } });
+  $('hInput').addEventListener('input', (e) => { const v = parseFloat(e.target.value); const p = selected(); if (p && v > 0) { setSize(p, null, fromUnit(v)); updateSizeFields('h'); } });
+  ['wInput', 'hInput'].forEach((id) => $(id).addEventListener('change', () => { updateSizeFields(); renderLibrary(); }));
+  function withSel(fn) {
+    const p = selected();
+    if (!p) return;
+    fn(p);
+    markDirty();
+    requestRender();
+    renderTab();
+  }
+  $('tilt').addEventListener('input', (e) => withSel((p) => { p.tilt = Number(e.target.value); }));
+  $('tilt').addEventListener('dblclick', () => withSel((p) => { p.tilt = 0; }));
+  $('shadow').addEventListener('change', (e) => withSel((p) => { p.shadow = e.target.checked; }));
+  $('btnCenter').addEventListener('click', () => withSel((p) => { p.x = W / 2; state.layoutMoved = true; }));
+  $('btnDuplicate').addEventListener('click', () => {
+    const p = selected();
+    if (!p) return;
+    const q = Object.assign({}, p, { id: newId('p'), x: clamp(p.x + 60, 0, W), y: clamp(p.y + 40, 0, H) });
+    state.pieces.push(q);
+    state.selectedId = q.id;
+    state.layoutId = null;
+    markDirty();
+    refreshAll();
+  });
+  $('btnForward').addEventListener('click', () => withSel((p) => {
+    const i = state.pieces.indexOf(p);
+    if (i < state.pieces.length - 1) { state.pieces.splice(i, 1); state.pieces.splice(i + 1, 0, p); }
+  }));
+  $('btnBackward').addEventListener('click', () => withSel((p) => {
+    const i = state.pieces.indexOf(p);
+    if (i > 0) { state.pieces.splice(i, 1); state.pieces.splice(i - 1, 0, p); }
+  }));
+  $('btnRemove').addEventListener('click', () => { const p = selected(); if (p) removePiece(p); });
+  $('btnEditArt').addEventListener('click', () => { const p = selected(); const a = p && artOf(p); if (a) openArtModal(a); });
+
+  function removePiece(p) {
+    state.pieces = state.pieces.filter((q) => q !== p);
+    if (state.selectedId === p.id) state.selectedId = null;
+    state.layoutId = null;
+    markDirty();
+    refreshAll();
+  }
+
+  function placeArt(artId) {
+    let p = selected();
+    if (!p) p = state.pieces.find((q) => !q.artId);
+    if (p) {
+      p.artId = artId;
+    } else {
+      p = makePiece(Object.assign(styleFrom(state.pieces[state.pieces.length - 1]), { artId, x: W / 2, y: artY() }));
+      if (state.pieces.length) {
+        // hang it to the right of what's already on the wall
+        const k = ppcm();
+        const right = Math.max(...state.pieces.map((q) => q.x + pieceDims(q).ow / 2));
+        const ref = state.pieces[state.pieces.length - 1];
+        p.x = clamp(right + state.gapCm * k + pieceDims(p).ow / 2, 0, W - pieceDims(p).ow / 2);
+        p.y = ref.y;
+      }
+      state.pieces.push(p);
+      state.layoutId = null;
+    }
+    state.selectedId = p.id;
+    rearrangeIfLayout();
+    markDirty();
+    refreshAll();
+  }
+
+  async function onArtFiles(input) {
+    const files = [...input.files];
+    input.value = '';
+    for (let i = 0; i < files.length; i++) {
+      try {
+        const { src, img } = await fileToImage(files[i], 2400);
+        const base = files[i].name.replace(/\.[^.]+$/, '').slice(0, 28);
+        const name = /^(IMG|DSC|PXL|image)[-_ ]?\d+/i.test(base) || !base ? nextArtName() : base;
+        let opts = { name };
+        if (files.length === 1) {
+          const r = await openCrop(img, 0, null);
+          if (!r) return;
+          opts = Object.assign(opts, { rotation: r.rotation, crop: r.crop });
+        }
+        const a = await addArtwork(src, img, opts);
+        placeArt(a.id);
+        if (files.length === 1) { setTab('artwork'); openArtModal(a, true); }
+      } catch (err) {
+        toast(err.message || 'Could not add that image.');
+      }
+    }
+    if (files.length > 1) setTab('artwork');
+  }
+  $('artInput').addEventListener('change', (e) => onArtFiles(e.target));
+  $('artInput2').addEventListener('change', (e) => onArtFiles(e.target));
+
+  /* artwork details modal */
+  let modalArt = null;
+  function openArtModal(a, isNew) {
+    modalArt = a;
+    $('artTitle').textContent = isNew ? 'How big is it?' : 'Artwork details';
+    $('artName').value = a.name;
+    document.querySelectorAll('.unit-label').forEach((x) => { x.textContent = `(${state.unit})`; });
+    fillArtModal();
+    $('artModal').hidden = false;
+    if (isNew) setTimeout(() => $('artW').select(), 50);
+  }
+  function fillArtModal(skip) {
+    const a = modalArt;
+    if (skip !== 'w') $('artW').value = fmt(a.widthCm);
+    if (skip !== 'h') $('artH').value = fmt(artH(a));
+    const c = $('artPreview'), g = c.getContext('2d');
+    g.clearRect(0, 0, c.width, c.height);
+    const s = Math.min(c.width / a.thumb.width, c.height / a.thumb.height);
+    g.drawImage(a.thumb, (c.width - a.thumb.width * s) / 2, (c.height - a.thumb.height * s) / 2, a.thumb.width * s, a.thumb.height * s);
+  }
+  function artChanged() {
+    persistArt(modalArt);
+    rearrangeIfLayout();
+    markDirty();
+    requestRender();
+  }
+  $('artName').addEventListener('input', (e) => { modalArt.name = e.target.value.slice(0, 40) || 'Artwork'; persistArt(modalArt); });
+  $('artW').addEventListener('input', (e) => { const v = parseFloat(e.target.value); if (v > 0) { modalArt.widthCm = clamp(fromUnit(v), 1, 1000); fillArtModal('w'); artChanged(); } });
+  $('artH').addEventListener('input', (e) => { const v = parseFloat(e.target.value); if (v > 0) { modalArt.widthCm = clamp(fromUnit(v) * modalArt.art.width / modalArt.art.height, 1, 1000); fillArtModal('h'); artChanged(); } });
+  $('artDone').addEventListener('click', () => { $('artModal').hidden = true; refreshAll(); });
+  $('artCrop').addEventListener('click', async () => {
+    const a = modalArt;
+    $('artModal').hidden = true;
+    const r = await openCrop(a.img, a.rotation, a.crop);
+    if (r) {
+      const oldLong = Math.max(a.widthCm, artH(a));
+      a.rotation = r.rotation; a.crop = r.crop;
+      buildArt(a);
+      a.widthCm = defaultWidthFor(a, oldLong);
+      artChanged();
+    }
+    openArtModal(a);
+    refreshAll();
+  });
+  $('artDelete').addEventListener('click', async () => {
+    const a = modalArt;
+    if (!confirm(`Delete "${a.name}" from your artworks?`)) return;
+    state.pieces.forEach((p) => { if (p.artId === a.id) { p.wCm = a.widthCm; p.hCm = artH(a); p.artId = null; } });
+    library = library.filter((x) => x !== a);
+    await DB.del('artworks', a.id).catch(() => {});
+    $('artModal').hidden = true;
+    markDirty();
+    refreshAll();
+  });
+
+  /* ---------------- interiors tab ---------------- */
+  function buildFilterRow(box, list, current, onPick) {
+    box.textContent = '';
+    list.forEach(([id, label]) => {
+      const b = el('button', id === current ? 'on' : '', label);
+      b.addEventListener('click', () => onPick(id));
+      box.append(b);
+    });
+  }
+  function saveFavs() { localStorage.setItem('wm_favs', JSON.stringify([...favorites])); }
+  function heartBtn(id) {
+    const h = el('button', 'heart' + (favorites.has(id) ? ' on' : ''));
+    h.innerHTML = ICON_HEART;
+    h.setAttribute('aria-label', 'Favourite');
+    h.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (favorites.has(id)) favorites.delete(id); else favorites.add(id);
+      saveFavs();
+      renderInteriors();
+    });
+    return h;
+  }
+  function renderInteriors() {
+    buildFilterRow($('interiorFilters'), INTERIOR_FILTERS, state.interiorFilter, (id) => { state.interiorFilter = id; renderInteriors(); });
+    const box = $('interiorList');
+    box.textContent = '';
+    const f = state.interiorFilter;
+    if (f === 'all' || f === 'mine') {
+      const add = el('button', 'int-card add');
+      add.append(el('b', '', '+'), el('span', '', 'Add room photo'));
+      add.addEventListener('click', () => $('wallInput').click());
+      box.append(add);
+    }
+    const items = [];
+    if (f !== 'mine') SCENES.forEach((sc) => {
+      if (f === 'recommended' && !sc.recommended) return;
+      if (f === 'favorites' && !favorites.has(sc.id)) return;
+      items.push({ kind: 'scene', sc });
+    });
+    interiors.forEach((it) => {
+      if (f === 'recommended') return;
+      if (f === 'favorites' && !favorites.has(it.id)) return;
+      items.push({ kind: 'mine', it });
+    });
+    if (!items.length && f === 'favorites') box.append(el('div', 'empty-row', 'Tap the heart on a room to keep it here.'));
+    items.forEach((item) => {
+      const on = item.kind === 'scene' ? !state.interiorId && state.sceneId === item.sc.id : state.interiorId === item.it.id;
+      const card = el('div', 'int-card' + (on ? ' on' : ''));
+      card.setAttribute('role', 'button');
+      const c = document.createElement('canvas');
+      c.width = 336; c.height = 210;
+      const g = c.getContext('2d');
+      if (item.kind === 'scene') {
+        const L = sceneLayers(item.sc, 0.21, on ? state.wallColor : null);
+        g.drawImage(L.back, 0, 0, 336, 210);
+        g.drawImage(L.front, 0, 0, 336, 210);
+        card.append(c, el('span', 'label', item.sc.name), heartBtn(item.sc.id));
+        card.addEventListener('click', () => selectScene(item.sc.id));
+      } else {
+        const img = item.it.img;
+        const s = Math.max(336 / img.width, 210 / img.height);
+        g.drawImage(img, (336 - img.width * s) / 2, (210 - img.height * s) / 2, img.width * s, img.height * s);
+        const del = el('button', 'trash');
+        del.innerHTML = ICON_TRASH;
+        del.setAttribute('aria-label', 'Delete room photo');
+        del.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          if (!confirm('Delete this room photo?')) return;
+          interiors = interiors.filter((x) => x !== item.it);
+          await DB.del('interiors', item.it.id).catch(() => {});
+          if (state.interiorId === item.it.id) selectScene(state.sceneId);
+          renderInteriors();
+        });
+        card.append(c, el('span', 'label', item.it.name), heartBtn(item.it.id), del);
+        card.addEventListener('click', () => selectInterior(item.it.id));
+      }
+      box.append(card);
+    });
+    document.querySelectorAll('#interiorSubtabs button').forEach((b) => b.classList.toggle('on', b.dataset.sub === state.interiorSub));
+    document.querySelectorAll('[data-subpanel]').forEach((p) => { p.hidden = p.dataset.subpanel !== state.interiorSub; });
+    document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === state.view));
+    renderWallColors();
+    updateWallWidthUI();
+  }
+  document.querySelectorAll('#interiorSubtabs button').forEach((b) => b.addEventListener('click', () => { state.interiorSub = b.dataset.sub; renderInteriors(); }));
+  document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
+    if (state.camera) { toast('Exit the camera view first.'); return; }
+    state.view = b.dataset.view;
+    markDirty();
+    renderInteriors();
+    requestRender();
+  }));
+
+  function renderWallColors() {
+    const box = $('wallColors');
+    box.textContent = '';
+    const custom = !!state.interiorId;
+    $('colorHint').textContent = custom ? 'Wall colours work on the built-in rooms, not on your own photos.' : '';
+    const opt = (bg, label, on, fn) => {
+      const b = el('button', 'round-opt' + (on ? ' on' : ''));
+      const i = el('i');
+      i.style.background = bg;
+      b.append(i, document.createTextNode(label));
+      b.disabled = custom;
+      b.addEventListener('click', fn);
+      box.append(b);
+    };
+    const sc = scene();
+    opt(`linear-gradient(135deg, ${sc.wall[0]}, ${sc.wall[1]})`, 'Original', !state.wallColor, () => setWallColor(null));
+    WALL_COLORS.forEach(([c, label]) => opt(c, label, state.wallColor === c, () => setWallColor(c)));
+    const isCustom = state.wallColor && !WALL_COLORS.some(([c]) => c === state.wallColor);
+    opt(isCustom ? state.wallColor : 'conic-gradient(#e2674e, #e9a23b, #9bc27a, #5aa0c8, #8a6cc8, #e2674e)', 'Custom', isCustom, () => pickColor(state.wallColor || '#d8d2c8', setWallColor));
+  }
+  function setWallColor(c) {
+    state.wallColor = c;
+    markDirty();
+    renderInteriors();
+    requestRender();
+  }
+  function pickColor(start, cb) {
+    const inp = $('colorPicker');
+    inp.value = start && /^#[0-9a-f]{6}$/i.test(start) ? start : '#888888';
+    const onInput = () => cb(inp.value);
+    inp.oninput = onInput;
+    inp.onchange = onInput;
+    inp.click();
+  }
+
+  function selectScene(id) {
+    const sc = SCENES.find((s) => s.id === id) || SCENES[0];
+    const prevY = artY();
+    state.interiorId = null;
+    state.sceneId = sc.id;
+    state.wallWidthCm = sc.wallWidthCm;
+    state.pieces.forEach((p) => { p.y = clamp(p.y + (artY() - prevY), 0, H); });
+    markDirty();
+    refreshAll();
+  }
+  function selectInterior(id) {
+    const it = interiors.find((i) => i.id === id);
+    if (!it) return;
+    const prevY = artY();
+    state.interiorId = id;
+    state.wallWidthCm = it.wallWidthCm || 350;
+    state.pieces.forEach((p) => { p.y = clamp(p.y + (artY() - prevY), 0, H); });
+    markDirty();
+    refreshAll();
+  }
+  $('wallInput').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const { src, img } = await fileToImage(file, 2600);
+      const it = { id: newId('i'), name: `My room ${interiors.length + 1}`, src, img, created: Date.now(), wallWidthCm: 350 };
+      interiors.unshift(it);
+      await DB.put('interiors', { id: it.id, name: it.name, src, created: it.created, wallWidthCm: 350 }).catch(() => {});
+      state.interiorFilter = 'mine';
+      selectInterior(it.id);
+      state.interiorSub = 'scale';
+      renderInteriors();
+      toast('Set the wall width under Scale so your art shows at true size.', 4000);
+    } catch (err) { toast(err.message); }
+  });
+
+  function updateWallWidthUI() {
+    $('wallWidth').value = state.wallWidthCm;
+    $('wallWidthVal').textContent = state.unit === 'cm'
+      ? `${Math.round(state.wallWidthCm)} cm`
+      : `${round1(state.wallWidthCm / CM_PER_IN / 12)} ft`;
+  }
+  $('wallWidth').addEventListener('input', (e) => {
+    state.wallWidthCm = Number(e.target.value);
+    const it = interior();
+    if (it) {
+      it.wallWidthCm = state.wallWidthCm;
+      clearTimeout(it._t);
+      it._t = setTimeout(() => DB.put('interiors', { id: it.id, name: it.name, src: it.src, created: it.created, wallWidthCm: it.wallWidthCm }).catch(() => {}), 500);
+    }
+    updateWallWidthUI();
+    rearrangeIfLayout();
+    markDirty();
+    requestRender();
+  });
+
+  /* ---------------- frames tab ---------------- */
+  function sampleArtCanvas() {
+    const c = document.createElement('canvas');
+    c.width = 200; c.height = 200;
+    const g = c.getContext('2d');
+    const gr = g.createLinearGradient(0, 0, 200, 200);
+    gr.addColorStop(0, '#9fc6e8'); gr.addColorStop(1, '#3d6fa8');
+    g.fillStyle = gr; g.fillRect(0, 0, 200, 200);
+    return { art: c, thumb: c, widthCm: 40, edge: '#6f9ccc' };
+  }
+  let sampleArt = null;
+  function frameTile(f, p) {
+    const c = document.createElement('canvas');
+    c.width = 236; c.height = 236;
+    const g = c.getContext('2d');
+    g.fillStyle = '#2a2c32';
+    g.fillRect(0, 0, 236, 236);
+    const a = (p && artOf(p)) || library[0] || (sampleArt = sampleArt || sampleArtCanvas());
+    const k = 7;
+    const fake = makePiece({
+      frame: f.id, frameCm: f.width || 0, matCm: f.mat || 0, matColor: p ? p.matColor : MAT_COLORS[0],
+      sideColor: p ? p.sideColor : 'wrap', shadow: true, _art: { art: a.art, widthCm: 40, edge: a.edge },
+    });
+    const d = pieceDims(fake, k);
+    fake.x = 46 + d.ow / 2;
+    fake.y = 46 + d.oh / 2;
+    drawPiece(g, fake, k, true);
+    return c;
+  }
+  function renderFrames() {
+    buildFilterRow($('frameFilters'), FRAME_FILTERS, state.frameFilter, (id) => { state.frameFilter = id; renderFrames(); });
+    const box = $('frameList');
+    box.textContent = '';
+    const p = selected() || state.pieces.find((q) => q.artId) || state.pieces[0];
+    const cur = p ? p.frame : null;
+    FRAMES.forEach((f) => {
+      if (f.cat !== 'none' && state.frameFilter !== 'all' && f.cat !== state.frameFilter) return;
+      const b = el('button', 'frame-card' + (cur === f.id ? ' on' : ''));
+      if (f.cat === 'none') b.append(el('div', 'none', 'No frame'));
+      else b.append(frameTile(f, p), el('span', '', f.label));
+      b.addEventListener('click', () => applyFrame(f));
+      box.append(b);
+    });
+    const f = p ? frameDef(p.frame) : FRAMES[0];
+    $('sideOptions').hidden = !p || f.cat !== 'none';
+    $('frameOptions').hidden = !p || f.cat === 'none';
+    $('btnFrameAll').hidden = state.pieces.length < 2;
+    $('frameHint').textContent = !state.pieces.length ? 'Add an artwork to the wall first.' : (selected() ? '' : 'Tip: select an artwork on the wall to frame just that one.');
+    if (!p) return;
+    renderSideColors(p);
+    $('frameWidthField').hidden = f.cat === 'none';
+    $('frameWidth').value = p.frameCm;
+    $('frameWidthVal').textContent = `${fmt(p.frameCm)} ${state.unit}`;
+    const matOk = f.cat === 'gallery' || f.cat === 'classic';
+    $('matField').hidden = !matOk;
+    $('matWidth').value = p.matCm;
+    $('matWidthVal').textContent = p.matCm ? `${fmt(p.matCm)} ${state.unit}` : 'None';
+    const mc = $('matColors');
+    mc.textContent = '';
+    MAT_COLORS.forEach((col) => {
+      const b = el('button', 'round-opt' + (p.matColor === col ? ' on' : ''));
+      const i = el('i'); i.style.background = col;
+      b.append(i);
+      b.setAttribute('aria-label', 'Mat colour');
+      b.addEventListener('click', () => frameTargets().forEach((q) => { q.matColor = col; if (!q.matCm) q.matCm = 5; }) || afterFrameChange());
+      mc.append(b);
+    });
+  }
+  function frameTargets() {
+    const s = selected();
+    if (s) return [s];
+    return state.pieces;
+  }
+  function afterFrameChange() {
+    rearrangeIfLayout();
+    markDirty();
+    requestRender();
+    renderFrames();
+  }
+  function applyFrame(f) {
+    if (!state.pieces.length) { toast('Add an artwork to the wall first.'); return; }
+    frameTargets().forEach((p) => {
+      p.frame = f.id;
+      if (f.cat !== 'none') { p.frameCm = f.width; p.matCm = f.mat || 0; }
+    });
+    afterFrameChange();
+  }
+  $('btnFrameAll').addEventListener('click', () => {
+    const s = selected() || state.pieces[0];
+    if (!s) return;
+    state.pieces.forEach((p) => Object.assign(p, styleFrom(s)));
+    afterFrameChange();
+    toast('Frame applied to every artwork.');
+  });
+  $('frameWidth').addEventListener('input', (e) => { frameTargets().forEach((p) => { p.frameCm = Number(e.target.value); }); afterFrameChange(); });
+  $('matWidth').addEventListener('input', (e) => { frameTargets().forEach((p) => { p.matCm = Number(e.target.value); }); afterFrameChange(); });
+
+  function renderSideColors(p) {
+    const box = $('sideColors');
+    box.textContent = '';
+    const a = artOf(p);
+    const opt = (content, label, on, fn) => {
+      const b = el('button', 'round-opt' + (on ? ' on' : ''));
+      b.append(content, document.createTextNode(label));
+      b.addEventListener('click', fn);
+      box.append(b);
+    };
+    const preset = ['wrap', '#ffffff', '#111111'];
+    const custom = !preset.includes(p.sideColor);
+    const pick = el('i');
+    pick.innerHTML = ICON_PICK;
+    pick.style.background = custom ? p.sideColor : '';
+    pick.style.color = '#fff';
+    opt(pick, 'Pick', custom, async () => {
+      const set = (c) => { frameTargets().forEach((q) => { q.sideColor = c; }); afterFrameChange(); };
+      if (window.EyeDropper) {
+        try { const r = await new window.EyeDropper().open(); set(r.sRGBHex); return; } catch (e) { return; }
+      }
+      pickColor(custom ? p.sideColor : (a ? a.edge : '#888888'), set);
+    });
+    const wrap = document.createElement('canvas');
+    wrap.width = 64; wrap.height = 64;
+    const wg = wrap.getContext('2d');
+    if (a) wg.drawImage(a.art, 0, 0, a.art.width * 0.08, a.art.height, 0, 0, 64, 64); else { wg.fillStyle = '#6f9ccc'; wg.fillRect(0, 0, 64, 64); }
+    opt(wrap, 'Image wrap', p.sideColor === 'wrap', () => { frameTargets().forEach((q) => { q.sideColor = 'wrap'; }); afterFrameChange(); });
+    const white = el('i'); white.style.background = '#ffffff';
+    opt(white, 'White', p.sideColor === '#ffffff', () => { frameTargets().forEach((q) => { q.sideColor = '#ffffff'; }); afterFrameChange(); });
+    const black = el('i'); black.style.background = '#111111';
+    opt(black, 'Black', p.sideColor === '#111111', () => { frameTargets().forEach((q) => { q.sideColor = '#111111'; }); afterFrameChange(); });
+  }
+
+  /* ---------------- layouts tab ---------------- */
+  function layoutTile(L) {
+    const c = document.createElement('canvas');
+    c.width = 236; c.height = 236;
+    const g = c.getContext('2d');
+    g.fillStyle = '#2a2c32'; g.fillRect(0, 0, 236, 236);
+    const gap = 8;
+    const colW = L.cols.map((col) => Math.max(...col.map((s) => s[0])));
+    const colH = L.cols.map((col) => col.reduce((t, s) => t + s[1], 0) + gap * (col.length - 1));
+    const totW = colW.reduce((t, v) => t + v, 0) + gap * (L.cols.length - 1);
+    const totH = Math.max(...colH);
+    const s = Math.min(150 / totW, 150 / totH);
+    let x = 118 - totW * s / 2;
+    L.cols.forEach((col, ci) => {
+      let y = 118 - colH[ci] * s / 2;
+      col.forEach(([w, h]) => {
+        const gr = g.createLinearGradient(0, y, 0, y + h * s);
+        gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#c9cbd0');
+        g.fillStyle = gr;
+        g.fillRect(x + (colW[ci] - w) * s / 2, y, w * s, h * s);
+        y += (h + gap) * s;
+      });
+      x += (colW[ci] + gap) * s;
+    });
+    return c;
+  }
+  function renderLayouts() {
+    const box = $('layoutList');
+    box.textContent = '';
+    LAYOUTS.forEach((L) => {
+      const b = el('button', 'layout-card' + (state.layoutId === L.id ? ' on' : ''));
+      b.append(layoutTile(L));
+      b.setAttribute('aria-label', `Layout with ${L.cols.flat().length} pieces`);
+      b.addEventListener('click', () => applyLayout(L));
+      box.append(b);
+    });
+    $('gapRange').value = state.gapCm;
+    $('gapVal').textContent = `${fmt(state.gapCm)} ${state.unit}`;
+  }
+  function applyLayout(L) {
+    const arts = state.pieces.filter((p) => p.artId).map((p) => p.artId);
+    const style = styleFrom(selected() || state.pieces[0]);
+    const spots = L.cols.flat();
+    state.pieces = spots.map(([w, h], i) => makePiece(Object.assign({}, style, { wCm: w, hCm: h, artId: arts[i] || null })));
+    state.layoutId = L.id;
+    state.layoutMoved = false;
+    state.selectedId = null;
+    arrange(L);
+    if (arts.length > spots.length) toast(`This layout has ${spots.length} spots, so ${arts.length - spots.length} artwork(s) were taken off the wall.`);
+    markDirty();
+    refreshAll();
+  }
+  function arrange(L) {
+    const k = ppcm();
+    const gap = state.gapCm;
+    let i = 0;
+    const cols = L.cols.map((col) => col.map(() => state.pieces[i++]).filter(Boolean));
+    const outer = (p) => { const d = pieceDims(p, 1); return { w: d.ow, h: d.oh }; };
+    const colW = cols.map((col) => Math.max(...col.map((p) => outer(p).w)));
+    const colH = cols.map((col) => col.reduce((t, p) => t + outer(p).h, 0) + gap * (col.length - 1));
+    const totW = colW.reduce((t, v) => t + v, 0) + gap * (cols.length - 1);
+    let x = W / 2 - (totW * k) / 2;
+    const cy = artY();
+    cols.forEach((col, ci) => {
+      let y = cy - (colH[ci] * k) / 2;
+      col.forEach((p) => {
+        const o = outer(p);
+        p.x = x + (colW[ci] * k) / 2;
+        p.y = y + (o.h * k) / 2;
+        y += (o.h + gap) * k;
+      });
+      x += (colW[ci] + gap) * k;
+    });
+  }
+  function rearrangeIfLayout() {
+    if (!state.layoutId || state.layoutMoved) return;
+    const L = LAYOUTS.find((l) => l.id === state.layoutId);
+    if (L && L.cols.flat().length === state.pieces.length) arrange(L);
+  }
+  $('gapRange').addEventListener('input', (e) => {
+    state.gapCm = Number(e.target.value);
+    $('gapVal').textContent = `${fmt(state.gapCm)} ${state.unit}`;
+    const L = LAYOUTS.find((l) => l.id === state.layoutId);
+    if (L && L.cols.flat().length === state.pieces.length) { arrange(L); state.layoutMoved = false; }
+    markDirty();
+    requestRender();
+  });
+
+  /* ---------------- camera ("AR") view ---------------- */
+  let camStream = null, camPrevWidth = null;
+  async function startCamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      toast(isIOS ? 'The camera needs the app to be opened from its web link (https), not as a file.' : 'The camera is not available in this browser.', 4500);
+      return;
+    }
+    try {
+      camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 } }, audio: false });
+      video.srcObject = camStream;
+      await video.play();
+      state.camera = true;
+      camPrevWidth = state.wallWidthCm;
+      state.wallWidthCm = 250;
+      $('btnAR').classList.add('on');
+      $('cameraBar').hidden = false;
+      updateWallWidthUI();
+      const loop = () => { if (!state.camera) return; renderInto(canvas, 1, false, viewKey, [flatMain, warpMain]); requestAnimationFrame(loop); };
+      loop();
+      toast('Point at a wall. Set its width under Interiors › Scale for true size.', 4500);
+    } catch (e) {
+      toast('Camera permission was not given.');
+    }
+  }
+  function stopCamera() {
+    state.camera = false;
+    if (camStream) camStream.getTracks().forEach((t) => t.stop());
+    camStream = null;
+    video.srcObject = null;
+    if (camPrevWidth) state.wallWidthCm = camPrevWidth;
+    $('btnAR').classList.remove('on');
+    $('cameraBar').hidden = true;
+    updateWallWidthUI();
+    requestRender();
+  }
+  $('btnAR').addEventListener('click', () => (state.camera ? stopCamera() : startCamera()));
+  $('btnCamExit').addEventListener('click', stopCamera);
+
+  /* ---------------- crop modal ---------------- */
+  const cc = $('cropCanvas');
+  const crop = { img: null, rot: 0, R: null, rect: null, ratio: 0, resolve: null, s: 1, dpr: 1, drag: null };
+  function buildRatioChips() {
+    const box = $('ratioChips');
+    box.textContent = '';
+    RATIOS.forEach(([label, v]) => {
+      const b = el('button', v === crop.ratio ? 'on' : '', label);
+      b.addEventListener('click', () => { crop.ratio = v; applyRatio(); buildRatioChips(); drawCrop(); });
+      box.append(b);
+    });
+  }
+  function setupCropRot(frac) {
+    crop.R = rotatedCanvas(crop.img, crop.rot);
+    const R = crop.R;
+    crop.rect = frac
+      ? { x: frac.x * R.width, y: frac.y * R.height, w: frac.w * R.width, h: frac.h * R.height }
+      : { x: 0, y: 0, w: R.width, h: R.height };
+    if (!frac && crop.ratio) applyRatio();
+  }
+  function applyRatio() {
+    const r = crop.ratio;
+    if (!r) return;
+    const R = crop.R, c = crop.rect;
+    let w, h;
+    if (R.width / R.height > r) { h = R.height; w = h * r; } else { w = R.width; h = w / r; }
+    const shrink = Math.min(1, Math.max(c.w / w, c.h / h));
+    w *= shrink; h *= shrink;
+    const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
+    crop.rect = { x: clamp(cx - w / 2, 0, R.width - w), y: clamp(cy - h / 2, 0, R.height - h), w, h };
+  }
+  function layoutCrop() {
+    const area = $('cropArea');
+    const maxW = area.clientWidth - 24, maxH = area.clientHeight - 24;
+    const R = crop.R;
+    if (!R || maxW <= 0) return;
+    const s = Math.min(maxW / R.width, maxH / R.height);
+    const cw = Math.max(1, Math.round(R.width * s)), ch = Math.max(1, Math.round(R.height * s));
+    const dpr = window.devicePixelRatio || 1;
+    cc.width = Math.round(cw * dpr); cc.height = Math.round(ch * dpr);
+    cc.style.width = cw + 'px'; cc.style.height = ch + 'px';
+    crop.s = s; crop.dpr = dpr;
+    drawCrop();
+  }
+  function cropCorners() {
+    const r = crop.rect;
+    return [[r.x, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h], [r.x + r.w, r.y + r.h]];
+  }
+  function drawCrop() {
+    const g = cc.getContext('2d');
+    const R = crop.R, r = crop.rect, s = crop.s;
+    g.setTransform(crop.dpr * s, 0, 0, crop.dpr * s, 0, 0);
+    g.clearRect(0, 0, R.width, R.height);
+    g.drawImage(R, 0, 0);
+    g.fillStyle = 'rgba(0,0,0,0.6)';
+    g.beginPath();
+    g.rect(0, 0, R.width, R.height);
+    g.rect(r.x, r.y, r.w, r.h);
+    g.fill('evenodd');
+    g.strokeStyle = 'rgba(255,255,255,0.5)';
+    g.lineWidth = 1 / s;
+    for (let i = 1; i < 3; i++) {
+      g.beginPath(); g.moveTo(r.x + r.w * i / 3, r.y); g.lineTo(r.x + r.w * i / 3, r.y + r.h); g.stroke();
+      g.beginPath(); g.moveTo(r.x, r.y + r.h * i / 3); g.lineTo(r.x + r.w, r.y + r.h * i / 3); g.stroke();
+    }
+    g.strokeStyle = '#fff';
+    g.lineWidth = 2 / s;
+    g.strokeRect(r.x, r.y, r.w, r.h);
+    const hs = 16 / s;
+    g.fillStyle = '#fff';
+    cropCorners().forEach(([x, y]) => g.fillRect(x - hs / 2, y - hs / 2, hs, hs));
+  }
+  function cropPt(e) {
+    const b = cc.getBoundingClientRect();
+    return { x: (e.clientX - b.left) / crop.s, y: (e.clientY - b.top) / crop.s };
+  }
+  cc.addEventListener('pointerdown', (e) => {
+    const pt = cropPt(e);
+    const corners = cropCorners();
+    const tol = 24 / crop.s;
+    const ci = corners.findIndex(([x, y]) => Math.abs(pt.x - x) < tol && Math.abs(pt.y - y) < tol);
+    const r = crop.rect;
+    if (ci >= 0) {
+      const opp = corners[3 - ci];
+      crop.drag = { mode: 'corner', ax: opp[0], ay: opp[1] };
+    } else if (pt.x > r.x && pt.x < r.x + r.w && pt.y > r.y && pt.y < r.y + r.h) {
+      crop.drag = { mode: 'move', ox: pt.x - r.x, oy: pt.y - r.y };
+    } else {
+      crop.drag = { mode: 'corner', ax: clamp(pt.x, 0, crop.R.width), ay: clamp(pt.y, 0, crop.R.height) };
+    }
+    cc.setPointerCapture(e.pointerId);
+  });
+  cc.addEventListener('pointermove', (e) => {
+    const pt = cropPt(e);
+    const R = crop.R;
+    if (!crop.drag) {
+      const tol = 24 / crop.s, r = crop.rect;
+      const onCorner = cropCorners().some(([x, y]) => Math.abs(pt.x - x) < tol && Math.abs(pt.y - y) < tol);
+      const inside = pt.x > r.x && pt.x < r.x + r.w && pt.y > r.y && pt.y < r.y + r.h;
+      cc.style.cursor = onCorner ? 'nwse-resize' : inside ? 'move' : 'crosshair';
+      return;
+    }
+    const d = crop.drag;
+    if (d.mode === 'move') {
+      const r = crop.rect;
+      r.x = clamp(pt.x - d.ox, 0, R.width - r.w);
+      r.y = clamp(pt.y - d.oy, 0, R.height - r.h);
+    } else {
+      const sx = pt.x < d.ax ? -1 : 1, sy = pt.y < d.ay ? -1 : 1;
+      const maxW = sx < 0 ? d.ax : R.width - d.ax, maxH = sy < 0 ? d.ay : R.height - d.ay;
+      let w = Math.min(Math.abs(pt.x - d.ax), maxW), h = Math.min(Math.abs(pt.y - d.ay), maxH);
+      if (crop.ratio) { if (w / Math.max(h, 1e-6) > crop.ratio) w = h * crop.ratio; else h = w / crop.ratio; }
+      const min = Math.max(8, Math.min(R.width, R.height) * 0.03);
+      if (w < min || h < min) return;
+      crop.rect = { x: sx < 0 ? d.ax - w : d.ax, y: sy < 0 ? d.ay - h : d.ay, w, h };
+    }
+    drawCrop();
+  });
+  const endCropDrag = () => { crop.drag = null; };
+  cc.addEventListener('pointerup', endCropDrag);
+  cc.addEventListener('pointercancel', endCropDrag);
+  function openCrop(img, rotation, frac) {
+    return new Promise((resolve) => {
+      crop.img = img;
+      crop.rot = rotation || 0;
+      crop.ratio = 0;
+      crop.resolve = resolve;
+      setupCropRot(frac);
+      buildRatioChips();
+      $('cropModal').hidden = false;
+      requestAnimationFrame(layoutCrop);
+    });
+  }
+  function closeCrop(result) {
+    $('cropModal').hidden = true;
+    const r = crop.resolve;
+    crop.resolve = null;
+    if (r) r(result);
+  }
+  $('rotLeft').addEventListener('click', () => { crop.rot = (crop.rot + 270) % 360; setupCropRot(null); layoutCrop(); });
+  $('rotRight').addEventListener('click', () => { crop.rot = (crop.rot + 90) % 360; setupCropRot(null); layoutCrop(); });
+  $('cropReset').addEventListener('click', () => { crop.ratio = 0; buildRatioChips(); setupCropRot(null); layoutCrop(); });
+  $('cropCancel').addEventListener('click', () => closeCrop(null));
+  $('cropApply').addEventListener('click', () => {
+    const R = crop.R, r = crop.rect;
+    closeCrop({ rotation: crop.rot, crop: { x: r.x / R.width, y: r.y / R.height, w: r.w / R.width, h: r.h / R.height } });
+  });
+
+  /* ---------------- menu, projects ---------------- */
+  $('btnMenu').addEventListener('click', () => { $('projectName').value = state.projectName; $('drawer').hidden = false; });
+  $('btnMenuClose').addEventListener('click', () => { $('drawer').hidden = true; });
+  $('drawer').addEventListener('click', (e) => { if (e.target.id === 'drawer') $('drawer').hidden = true; });
+  $('projectName').addEventListener('input', (e) => { state.projectName = e.target.value; markDirty(); });
+  document.querySelectorAll('#unitToggle button').forEach((b) => b.addEventListener('click', () => {
+    state.unit = b.dataset.unit;
+    markDirty();
+    refreshAll();
+  }));
+
+  async function saveProject() {
+    try {
+      if (!state.projectId) state.projectId = newId('j');
+      const thumb = renderExport(viewKey, 0.3).toDataURL('image/jpeg', 0.8);
+      const used = [...new Set(state.pieces.map((p) => p.artId).filter(Boolean))].map((id) => artRecord(artById(id)));
+      const it = interior();
+      const data = Object.assign(snapshot(), {
+        id: state.projectId, name: state.projectName.trim() || 'Untitled mockup', updated: Date.now(), version: 2, thumb,
+        artworks: used,
+        interior: it ? { id: it.id, name: it.name, src: it.src, created: it.created, wallWidthCm: it.wallWidthCm } : null,
+      });
+      await DB.put('projects', data);
+      dirty = false;
+      $('saveState').textContent = 'Saved ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      markDirty();
+      dirty = false;
+      toast('Project saved on this device.');
+    } catch (err) {
+      toast('Could not save: ' + (err && err.message ? err.message : 'storage error'));
+    }
+  }
+
+  async function openProject(id) {
+    try {
+      const data = await DB.get('projects', id);
+      if (!data) { toast('That project could not be found.'); return; }
+      if (data.version !== 2 && data.pieces) {
+        // projects saved by the first version of WallMuse
+        data.artworks = [];
+        data.pieces = data.pieces.map((p) => {
+          const aid = 'a' + p.id;
+          data.artworks.push({ id: aid, name: p.name || 'Artwork', src: p.origSrc, rotation: p.rotation, crop: p.crop, widthCm: p.widthCm, created: Date.now() });
+          return Object.assign({}, p, { artId: aid, frame: p.frame === 'none' || p.frame === 'canvas' ? 'none' : 'g-' + ({ gold: 'oak', silver: 'white' }[p.frame] || p.frame) });
+        });
+        if (data.customWallSrc) data.interior = { id: 'i' + data.id, name: 'My room', src: data.customWallSrc, created: Date.now(), wallWidthCm: data.wallWidthCm };
+        data.interiorId = data.interior ? data.interior.id : null;
+      }
+      for (const rec of data.artworks || []) {
+        if (!artById(rec.id)) {
+          const a = await hydrateArt(rec);
+          library.push(a);
+          DB.put('artworks', artRecord(a)).catch(() => {});
+        }
+      }
+      if (data.interior && !interiors.some((i) => i.id === data.interior.id)) {
+        const it = Object.assign({}, data.interior, { img: await loadImage(data.interior.src) });
+        interiors.push(it);
+        DB.put('interiors', data.interior).catch(() => {});
+      }
+      applySnapshot(Object.assign({}, data, { projectId: data.id, projectName: data.name }));
+      if (state.camera) stopCamera();
+      markDirty();
+      dirty = false;
+      $('saveState').textContent = 'Opened from My projects';
+      $('projectsModal').hidden = true;
+      refreshAll();
+    } catch (err) {
+      toast('Could not open project: ' + (err.message || err));
+    }
+  }
+
+  async function showProjects() {
+    $('drawer').hidden = true;
+    const grid = $('projectGrid');
+    grid.textContent = '';
+    $('projectsModal').hidden = false;
+    let list = [];
+    try { list = await DB.all('projects'); } catch (err) {
+      grid.append(el('p', 'empty-projects', 'Saving is not available in this browser.'));
+      return;
+    }
+    list.sort((a, b) => b.updated - a.updated);
+    if (!list.length) { grid.append(el('p', 'empty-projects', 'No saved projects yet. Use Save project in the menu.')); return; }
+    list.forEach((d) => {
+      const card = el('div', 'project-card');
+      const img = document.createElement('img');
+      img.src = d.thumb; img.alt = '';
+      const info = el('div', 'info');
+      info.append(el('div', 'title', d.name), el('div', 'date', new Date(d.updated).toLocaleString()));
+      const actions = el('div', 'actions');
+      const open = el('button', 'chip-btn', 'Open');
+      const del = el('button', 'chip-btn danger', 'Delete');
+      const doOpen = () => {
+        if (dirty && state.pieces.some((p) => p.artId) && !confirm('Open this project? Your current mockup is not saved as a project.')) return;
+        openProject(d.id);
+      };
+      open.addEventListener('click', doOpen);
+      img.addEventListener('click', doOpen);
+      del.addEventListener('click', async () => {
+        if (!confirm(`Delete "${d.name}"? This can't be undone.`)) return;
+        await DB.del('projects', d.id).catch(() => {});
+        if (state.projectId === d.id) state.projectId = null;
+        showProjects();
+      });
+      actions.append(open, del);
+      card.append(img, info, actions);
+      grid.append(card);
+    });
+  }
+  function newProject() {
+    if (dirty && state.pieces.some((p) => p.artId) && !confirm('Start a new mockup? The current one is not saved as a project.')) return;
+    $('drawer').hidden = true;
+    if (state.camera) stopCamera();
+    Object.assign(state, {
+      pieces: [], selectedId: null, projectId: null, projectName: 'Untitled mockup', interiorId: null, wallColor: null,
+      view: 'straight', sceneId: SCENES[0].id, wallWidthCm: SCENES[0].wallWidthCm, layoutId: 'single', layoutMoved: false,
+    });
+    state.pieces = [makePiece({ wCm: 35, hCm: 35 })];
+    markDirty();
+    dirty = false;
+    $('saveState').textContent = '';
+    refreshAll();
+  }
+  $('btnSave').addEventListener('click', () => { saveProject(); });
+  $('btnProjects').addEventListener('click', showProjects);
+  $('projectsClose').addEventListener('click', () => { $('projectsModal').hidden = true; });
+  $('btnNew').addEventListener('click', newProject);
+
+  /* ---------------- export ---------------- */
+  const exp = { shape: 'wide', scale: 2, format: 'jpeg' };
+  function segment(id, key, parse) {
+    document.querySelectorAll(`#${id} button`).forEach((b) => {
+      b.addEventListener('click', () => {
+        exp[key] = parse(b.dataset.v);
+        document.querySelectorAll(`#${id} button`).forEach((x) => x.classList.toggle('on', x === b));
+      });
+    });
+  }
+  segment('expShape', 'shape', (v) => v);
+  segment('expSize', 'scale', Number);
+  segment('expFormat', 'format', (v) => v);
+  function exportBlob() {
+    return new Promise((res, rej) => {
+      const c = renderExport(exp.shape, exp.scale);
+      c.toBlob((b) => (b ? res(b) : rej(new Error('Export failed'))), exp.format === 'png' ? 'image/png' : 'image/jpeg', 0.93);
+    });
+  }
+  const fileName = () => (state.projectName.trim() || 'wallmuse-mockup').replace(/[\\/:*?"<>|]+/g, '-') + (exp.format === 'png' ? '.png' : '.jpg');
+  $('btnExport').addEventListener('click', () => {
+    if (!state.pieces.some((p) => p.artId)) { toast('Hang an artwork on the wall first.'); return; }
+    exp.shape = viewKey;
+    document.querySelectorAll('#expShape button').forEach((x) => x.classList.toggle('on', x.dataset.v === exp.shape));
+    const canShare = !!(navigator.canShare && navigator.share);
+    $('exportShare').hidden = !canShare;
+    $('exportShare').textContent = isIOS ? 'Save or share' : 'Share';
+    $('exportModal').hidden = false;
+  });
+  $('exportCancel').addEventListener('click', () => { $('exportModal').hidden = true; });
+  $('exportGo').addEventListener('click', async () => {
+    try {
+      const blob = await exportBlob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName();
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      $('exportModal').hidden = true;
+      toast(isIOS ? 'Image ready. Tip: "Save or share" saves straight to Photos.' : 'Image downloaded.');
+    } catch (err) { toast(err.message); }
+  });
+  $('exportShare').addEventListener('click', async () => {
+    try {
+      const blob = await exportBlob();
+      const file = new File([blob], fileName(), { type: blob.type });
+      if (!navigator.canShare({ files: [file] })) { toast('Sharing images is not supported here. Use Download.'); return; }
+      await navigator.share({ files: [file], title: state.projectName });
+      $('exportModal').hidden = true;
+    } catch (err) { if (err && err.name !== 'AbortError') toast('Could not share.'); }
+  });
+  ['projectsModal', 'exportModal', 'artModal'].forEach((id) => {
+    $(id).addEventListener('click', (e) => { if (e.target.id === id) { $(id).hidden = true; if (id === 'artModal') refreshAll(); } });
+  });
+
+  /* ---------------- sample paintings (generated, so they're original) ---------------- */
+  function samplePainting(seedStr, pal) {
+    const rnd = seeded(seedStr);
+    const c = document.createElement('canvas');
+    c.width = 1000; c.height = 1250;
+    const g = c.getContext('2d');
+    g.fillStyle = pal[0];
+    g.fillRect(0, 0, 1000, 1250);
+    g.fillStyle = pal[1];
+    g.beginPath(); g.arc(640 + rnd() * 100, 360 + rnd() * 100, 170 + rnd() * 50, 0, Math.PI * 2); g.fill();
+    for (let layer = 0; layer < 3; layer++) {
+      const base = 670 + layer * 190;
+      g.fillStyle = pal[2 + layer];
+      g.beginPath();
+      g.moveTo(0, 1250); g.lineTo(0, base);
+      for (let x = 0; x <= 1000; x += 100) g.quadraticCurveTo(x + 50, base - 70 - rnd() * 140, x + 100, base - rnd() * 50);
+      g.lineTo(1000, 1250); g.closePath(); g.fill();
+    }
+    for (let i = 0; i < 7000; i++) {
+      g.fillStyle = `rgba(${rnd() < 0.5 ? '0,0,0' : '255,255,255'},${rnd() * 0.06})`;
+      g.fillRect(rnd() * 1000, rnd() * 1250, 2, 2);
+    }
+    return c.toDataURL('image/jpeg', 0.9);
+  }
+  function sampleBlocks(seedStr, pal) {
+    const rnd = seeded(seedStr);
+    const c = document.createElement('canvas');
+    c.width = 1100; c.height = 1100;
+    const g = c.getContext('2d');
+    g.fillStyle = pal[0]; g.fillRect(0, 0, 1100, 1100);
+    for (let i = 0; i < 9; i++) {
+      g.fillStyle = pal[1 + (i % (pal.length - 1))];
+      g.globalAlpha = 0.85;
+      const x = rnd() * 800, y = rnd() * 800, w = 150 + rnd() * 400, h = 150 + rnd() * 400;
+      if (i % 3 === 0) { g.beginPath(); g.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, Math.PI * 2); g.fill(); }
+      else g.fillRect(x, y, w, h);
+    }
+    g.globalAlpha = 1;
+    g.strokeStyle = pal[pal.length - 1]; g.lineWidth = 14;
+    g.beginPath(); g.moveTo(80, 900); g.bezierCurveTo(400, 600, 700, 1050, 1020, 700); g.stroke();
+    return c.toDataURL('image/jpeg', 0.9);
+  }
+  async function seedSamples() {
+    const s1 = samplePainting('dawn', ['#f3e3c7', '#e9a23b', '#c8553d', '#2f4a40', '#7c9a86']);
+    const s2 = sampleBlocks('blocks', ['#efe7da', '#e07a5f', '#3d405b', '#81b29a', '#f2cc8f', '#1f2233']);
+    const i2 = await loadImage(s2);
+    await addArtwork(s2, i2, { name: 'Sample: Shapes', widthCm: 40 });
+    const i1 = await loadImage(s1);
+    await addArtwork(s1, i1, { name: 'Sample: Dawn', widthCm: 40 });
+  }
+
+  /* ---------------- refresh & start ---------------- */
+  function refreshPanels() { renderTab(); }
+  function refreshAll() {
+    document.querySelectorAll('#unitToggle button').forEach((x) => x.classList.toggle('on', x.dataset.unit === state.unit));
+    renderTab();
+    requestRender();
+  }
+
+  window.addEventListener('pagehide', () => {
+    DB.put('session', Object.assign({ id: 'current' }, snapshot())).catch(() => {});
+  });
+
+  async function init() {
+    fitStage();
+    let sess = null;
+    try {
+      const [arts, ints, s] = await Promise.all([DB.all('artworks'), DB.all('interiors'), DB.get('session', 'current')]);
+      arts.sort((a, b) => b.created - a.created);
+      for (const rec of arts) { try { library.push(await hydrateArt(rec)); } catch (e) { /* skip broken image */ } }
+      ints.sort((a, b) => b.created - a.created);
+      for (const rec of ints) { try { interiors.push(Object.assign({}, rec, { img: await loadImage(rec.src) })); } catch (e) { /* skip */ } }
+      sess = s;
+    } catch (e) {
+      toast('Saving is off in this browser, so work will not be kept.', 4000);
+    }
+    if (!library.length && !localStorage.getItem('wm_seeded')) {
+      await seedSamples();
+      localStorage.setItem('wm_seeded', '1');
+    }
+    if (sess) applySnapshot(sess);
+    if (!state.pieces.length) { state.pieces = [makePiece({ wCm: 35, hCm: 35 })]; state.layoutId = 'single'; }
+    $('projectName').value = state.projectName;
+    setTab('artwork');
+    fitStage();
+    refreshAll();
+  }
+  init();
+})();

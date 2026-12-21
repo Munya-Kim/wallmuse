@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0b0d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>WallMuse · See your art on the wall</title>
+  <meta name="description" content="Preview your artwork on a wall at real size, with frames and layouts, and export a mockup image.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='5' fill='%23e2674e'/%3E%3Crect x='7' y='7' width='18' height='18' rx='1.5' fill='%23fbf4ea'/%3E%3Ccircle cx='20' cy='13' r='3' fill='%23e9a23b'/%3E%3Cpath d='M7 25 L13 16 L18 22 L21 19 L25 25 Z' fill='%232f4a40'/%3E%3C/svg%3E">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="manifest" href="manifest.json">
+  <meta name="apple-mobile-web-app-title" content="WallMuse">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <button class="icon-btn" id="btnMenu" aria-label="Menu">
+      <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+    </button>
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="3" y="3" width="26" height="26" rx="5" fill="#e2674e"/>
+        <rect x="7" y="7" width="18" height="18" rx="1.5" fill="#fbf4ea"/>
+        <circle cx="20" cy="13" r="3" fill="#e9a23b"/>
+        <path d="M7 25 L13 16 L18 22 L21 19 L25 25 Z" fill="#2f4a40"/>
+      </svg>
+      <span>WallMuse</span>
+    </div>
+    <button class="pill-btn" id="btnExport">Export</button>
+  </header>
+
+  <main class="main">
+    <section class="stage-col" id="stageCol">
+      <div class="stage" id="stage">
+        <canvas id="canvas" width="1600" height="1000"></canvas>
+        <video id="video" playsinline muted hidden></video>
+        <button class="ar-btn" id="btnAR" aria-label="Camera view">
+          <svg viewBox="0 0 32 32"><path d="M4 10V5h5M23 5h5v5M28 22v5h-5M9 27H4v-5"/><text x="16" y="20" text-anchor="middle">AR</text></svg>
+        </button>
+        <div class="camera-bar" id="cameraBar" hidden>
+          <span>Camera view: point at a wall</span>
+          <button id="btnCamExit">Exit</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="sheet" id="sheet">
+      <div class="grabber" aria-hidden="true"></div>
+      <div class="sheet-body">
+
+        <!-- ARTWORK -->
+        <div class="tab-panel" data-panel="artwork">
+          <div class="panel-head"><h2>Artworks</h2><label class="link-btn">+ Add<input type="file" id="artInput2" accept="image/*" multiple hidden></label></div>
+          <div class="hscroll" id="artLibrary"></div>
+          <div class="sel-panel" id="selPanel" hidden>
+            <div class="sel-head">
+              <div><div class="sel-title" id="selTitle"></div><div class="muted small" id="selSub"></div></div>
+              <button class="chip-btn" id="btnEditArt">Edit artwork</button>
+            </div>
+            <div class="two">
+              <label><span>Width <span class="unit-label"></span></span><input type="number" id="wInput" min="1" step="0.5" inputmode="decimal"></label>
+              <label><span>Height <span class="unit-label"></span></span><input type="number" id="hInput" min="1" step="0.5" inputmode="decimal"></label>
+            </div>
+            <div class="field">
+              <div class="field-head"><label for="tilt">Tilt</label><output id="tiltVal"></output></div>
+              <input type="range" id="tilt" min="-15" max="15" step="0.5">
+            </div>
+            <label class="check"><input type="checkbox" id="shadow"> Wall shadow</label>
+            <div class="action-row">
+              <button class="chip-btn" id="btnCenter">Center</button>
+              <button class="chip-btn" id="btnDuplicate">Duplicate</button>
+              <button class="chip-btn" id="btnForward">Forward</button>
+              <button class="chip-btn" id="btnBackward">Back</button>
+              <button class="chip-btn danger" id="btnRemove">Remove</button>
+            </div>
+          </div>
+          <p class="hint" id="artHint"></p>
+        </div>
+
+        <!-- INTERIORS -->
+        <div class="tab-panel" data-panel="interiors" hidden>
+          <div class="filter-row" id="interiorFilters"></div>
+          <div class="hscroll" id="interiorList"></div>
+          <div class="subtabs" id="interiorSubtabs">
+            <button data-sub="views" class="on">Views</button>
+            <button data-sub="colors">Colors</button>
+            <button data-sub="scale">Scale</button>
+          </div>
+          <div class="sub-panel" data-subpanel="views">
+            <div class="round-opts">
+              <button class="round-opt" data-view="straight" aria-label="Straight view">
+                <svg viewBox="0 0 32 32"><rect x="8" y="6" width="16" height="20" rx="1.5"/><path d="M11 21l4-5 3 3 2-2 2 4"/></svg>
+                <span>Straight</span>
+              </button>
+              <button class="round-opt" data-view="angled" aria-label="Angled view">
+                <svg viewBox="0 0 32 32"><path d="M9 5l14 4v14L9 27z"/><path d="M12 21l3-4 3 2 2-2"/></svg>
+                <span>Angled</span>
+              </button>
+            </div>
+          </div>
+          <div class="sub-panel" data-subpanel="colors" hidden>
+            <div class="round-opts wrap" id="wallColors"></div>
+            <p class="hint" id="colorHint"></p>
+          </div>
+          <div class="sub-panel" data-subpanel="scale" hidden>
+            <div class="field">
+              <div class="field-head"><label for="wallWidth">Visible wall width</label><output id="wallWidthVal"></output></div>
+              <input type="range" id="wallWidth" min="100" max="1200" step="5">
+            </div>
+            <p class="hint">How wide the wall in the picture is, edge to edge. It sets the real-size scale, so measure your own wall when using your own photo or the camera.</p>
+          </div>
+        </div>
+
+        <!-- FRAMES -->
+        <div class="tab-panel" data-panel="frames" hidden>
+          <div class="filter-row" id="frameFilters"></div>
+          <div class="hscroll" id="frameList"></div>
+          <div id="sideOptions">
+            <h3 class="sec-title">Side colour</h3>
+            <div class="round-opts" id="sideColors"></div>
+            <p class="hint">The side of an unframed canvas shows in the Angled view (Interiors › Views).</p>
+          </div>
+          <div id="frameOptions">
+            <div class="field" id="frameWidthField">
+              <div class="field-head"><label for="frameWidth">Frame width</label><output id="frameWidthVal"></output></div>
+              <input type="range" id="frameWidth" min="0.5" max="12" step="0.5">
+            </div>
+            <div class="field" id="matField">
+              <div class="field-head"><label for="matWidth">Mat border</label><output id="matWidthVal"></output></div>
+              <input type="range" id="matWidth" min="0" max="20" step="0.5">
+              <div class="round-opts small" id="matColors"></div>
+            </div>
+          </div>
+          <button class="chip-btn wide" id="btnFrameAll">Use this frame on every artwork</button>
+          <p class="hint" id="frameHint"></p>
+        </div>
+
+        <!-- LAYOUTS -->
+        <div class="tab-panel" data-panel="layouts" hidden>
+          <div class="panel-head"><h2>Layouts</h2></div>
+          <div class="hscroll" id="layoutList"></div>
+          <div class="field">
+            <div class="field-head"><label for="gapRange">Space between pieces</label><output id="gapVal"></output></div>
+            <input type="range" id="gapRange" min="2" max="30" step="1">
+          </div>
+          <p class="hint">Pick a layout, then tap each + on the wall and choose an artwork for it.</p>
+        </div>
+      </div>
+
+      <nav class="tabbar" id="tabbar">
+        <button data-tab="artwork" class="on">
+          <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="15" cy="9" r="1.6"/><path d="M4 17l5-5 4 4 2-2 5 5"/></svg>
+          <span>Artwork</span>
+        </button>
+        <button data-tab="interiors">
+          <svg viewBox="0 0 24 24"><path d="M5 12V9a2 2 0 012-2h10a2 2 0 012 2v3"/><path d="M3 13a2 2 0 014 0v2h10v-2a2 2 0 014 0v5H3z"/><path d="M6 18v2M18 18v2"/></svg>
+          <span>Interiors</span>
+        </button>
+        <label class="fab" aria-label="Add artwork">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          <input type="file" id="artInput" accept="image/*" multiple hidden>
+        </label>
+        <button data-tab="frames">
+          <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/><rect x="8" y="8" width="8" height="8"/><path d="M4 4l4 4M20 4l-4 4M4 20l4-4M20 20l-4-4"/></svg>
+          <span>Frames</span>
+        </button>
+        <button data-tab="layouts">
+          <svg viewBox="0 0 24 24"><rect x="3" y="5" width="8" height="14" rx="1"/><rect x="13" y="5" width="8" height="6" rx="1"/><rect x="13" y="13" width="8" height="6" rx="1"/></svg>
+          <span>Layouts</span>
+        </button>
+      </nav>
+    </section>
+  </main>
+</div>
+
+<!-- Menu drawer -->
+<div class="drawer-wrap" id="drawer" hidden>
+  <aside class="drawer">
+    <div class="drawer-head">
+      <span class="brand"><span>WallMuse</span></span>
+      <button class="icon-btn" id="btnMenuClose" aria-label="Close menu"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <label class="drawer-label" for="projectName">Project name</label>
+    <input id="projectName" class="text-input" maxlength="60">
+    <div class="muted small" id="saveState"></div>
+    <button class="drawer-item" id="btnSave">Save project</button>
+    <button class="drawer-item" id="btnProjects">My projects</button>
+    <button class="drawer-item" id="btnNew">New mockup</button>
+    <div class="drawer-label">Units</div>
+    <div class="seg" id="unitToggle">
+      <button data-unit="cm" class="on">Centimetres</button>
+      <button data-unit="in">Inches</button>
+    </div>
+    <div class="drawer-label">Tips</div>
+    <ul class="tips">
+      <li>Tap a + on the wall, then tap an artwork to hang it there.</li>
+      <li>Drag to move. Drag the round handle to resize.</li>
+      <li>Arrow keys nudge, Delete removes, Ctrl+S saves.</li>
+      <li>Your artworks and current mockup are kept in this browser automatically.</li>
+    </ul>
+  </aside>
+</div>
+
+<!-- Crop modal -->
+<div class="modal" id="cropModal" hidden>
+  <div class="modal-card wide" role="dialog" aria-modal="true" aria-labelledby="cropTitle">
+    <h3 id="cropTitle">Crop &amp; rotate</h3>
+    <div class="crop-area" id="cropArea"><canvas id="cropCanvas"></canvas></div>
+    <div class="crop-tools">
+      <div class="row">
+        <button class="chip-btn" id="rotLeft">⟲ Rotate</button>
+        <button class="chip-btn" id="rotRight">⟳ Rotate</button>
+        <button class="chip-btn" id="cropReset">Reset</button>
+      </div>
+      <div class="chips" id="ratioChips"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="cropCancel">Cancel</button>
+      <button class="btn primary" id="cropApply">Apply</button>
+    </div>
+  </div>
+</div>
+
+<!-- Artwork details modal -->
+<div class="modal" id="artModal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="artTitle">
+    <h3 id="artTitle">Artwork details</h3>
+    <div class="art-preview"><canvas id="artPreview" width="320" height="200"></canvas></div>
+    <label class="drawer-label" for="artName">Name</label>
+    <input id="artName" class="text-input" maxlength="40">
+    <div class="two">
+      <label><span>Width <span class="unit-label"></span></span><input type="number" id="artW" min="1" step="0.5" inputmode="decimal"></label>
+      <label><span>Height <span class="unit-label"></span></span><input type="number" id="artH" min="1" step="0.5" inputmode="decimal"></label>
+    </div>
+    <p class="hint">Enter the real size of the artwork. Height follows the image's shape.</p>
+    <div class="row left">
+      <button class="chip-btn" id="artCrop">Crop &amp; rotate</button>
+      <button class="chip-btn danger" id="artDelete">Delete artwork</button>
+    </div>
+    <div class="modal-actions">
+      <button class="btn primary" id="artDone">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- Projects modal -->
+<div class="modal" id="projectsModal" hidden>
+  <div class="modal-card wide" role="dialog" aria-modal="true" aria-labelledby="projTitle">
+    <h3 id="projTitle">My projects</h3>
+    <div id="projectGrid" class="project-grid"></div>
+    <div class="modal-actions"><button class="btn ghost" id="projectsClose">Close</button></div>
+  </div>
+</div>
+
+<!-- Export modal -->
+<div class="modal" id="exportModal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="expTitle">
+    <h3 id="expTitle">Export image</h3>
+    <div class="drawer-label">Shape</div>
+    <div class="seg" id="expShape">
+      <button data-v="wide">Wide</button>
+      <button data-v="square">Square</button>
+      <button data-v="portrait">Portrait</button>
+    </div>
+    <div class="drawer-label">Quality</div>
+    <div class="seg" id="expSize">
+      <button data-v="1">Standard</button>
+      <button data-v="2" class="on">High</button>
+    </div>
+    <div class="drawer-label">Format</div>
+    <div class="seg" id="expFormat">
+      <button data-v="jpeg" class="on">JPG</button>
+      <button data-v="png">PNG</button>
+    </div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="exportCancel">Cancel</button>
+      <button class="btn" id="exportShare" hidden>Share</button>
+      <button class="btn primary" id="exportGo">Download</button>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="wallInput" accept="image/*" hidden>
+<input type="color" id="colorPicker" class="offscreen" tabindex="-1" aria-hidden="true">
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="scenes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

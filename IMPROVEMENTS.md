@@ -1,14 +1,18 @@
 # WallMuse improvement backlog
 
-A scheduled task works through this list every morning, **one item per day**, top to bottom.
+A scheduled task works through this list every morning, **one item per day**, top to bottom. Skip any item marked "Waiting for Batsi's OK" until that note is removed.
+UI/UX items come from UX-REVIEW.md, kept by the WallMuse UI/UX thread.
 When an item ships, tick it and add the date. Batsi can reorder, add or delete lines at any time.
 
+- [ ] iPhone touch polish (UX-REVIEW.md items 1-3, 7, 8): 16 px inputs so Safari stops zooming, hover only on mouse devices plus press states, bigger resize-handle touch area, Apple system font first, no bounce when scrolling the sheet
+- [ ] Keep the selected piece's controls in view on iPhone and stop the tab bar cutting off card captions (UX-REVIEW.md item 4)
+- [ ] Hints and messages show above the sheet instead of over the wall, and hide when a dialog opens (UX-REVIEW.md item 5)
 - [ ] Undo and redo (buttons in the top bar plus Ctrl+Z / Ctrl+Shift+Z) for moves, resizes, frames, layouts and room changes
 - [ ] Snap and alignment guides while dragging (wall centre, centre lines of other pieces, equal spacing, level tops)
 - [ ] Hanging-height helper: show the height of the artwork centre from the floor (gallery standard 145 cm / 57 in) with a "Set to eye level" button
 - [ ] Print size presets in the size editor (A4, A3, A2, 8x10, 11x14, 16x20, 18x24, 24x36 in)
 - [ ] Works offline once added to the Home Screen (service worker caching the app files)
-- [ ] Bottom sheet can be swiped up to expand and down to collapse on iPhone, giving the wall more room
+- [ ] (Waiting for Batsi's OK) Bottom sheet can be swiped up to expand and down to collapse on iPhone, giving the wall more room (UX-REVIEW.md item 9)
 - [ ] Artwork details: artist name, title, medium, year and price fields, plus optional caption label beside the piece in exports
 - [ ] Optional signature or watermark text on exported images
 - [ ] Lighting control for rooms: brightness and warm/cool tone
@@ -18,5 +22,6 @@ When an item ships, tick it and add the date. Batsi can reorder, add or delete l
 - [ ] Double mat and coloured float backing options in Frames
 - [ ] Projects: rename, duplicate and sort by date in My projects
 - [ ] First-launch tips (three short cards) that can be dismissed
+- [ ] Fade the edge of rows that scroll sideways so it's clear there is more (UX-REVIEW.md item 6)
 - [ ] Library search and sort (name, size, newest) once there are more than 8 artworks
 - [ ] Accessibility pass: labels, focus states, larger tap targets, reduced-motion support

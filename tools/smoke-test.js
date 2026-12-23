@@ -9,7 +9,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   require('fs').mkdirSync(out, { recursive: true });
   const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'], headless: 'new', userDataDir: '/tmp/wm-prof-' + Date.now() });
   const errs = [];
-  for (const [tag, vp] of [['iphone', { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true }], ['ipad', { width: 1024, height: 1366, deviceScaleFactor: 1, isMobile: true, hasTouch: true }]]) {
+  for (const [tag, vp] of [['iphone-se', { width: 375, height: 667, deviceScaleFactor: 2, isMobile: true, hasTouch: true }], ['iphone', { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true }], ['ipad', { width: 1024, height: 1366, deviceScaleFactor: 1, isMobile: true, hasTouch: true }]]) {
     const p = await b.newPage();
     await p.setViewport(vp);
     p.on('pageerror', (e) => errs.push(`${tag} pageerror: ${e.message}`));
@@ -17,14 +17,39 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     p.on('requestfailed', (r) => { if (!/manifest\.json$/.test(r.url())) errs.push(`${tag} failed to load: ${r.url()}`); });
     await p.goto('file://' + file); await sleep(1200);
     await p.screenshot({ path: `${out}/${tag}-1-start.png` });
+    const check = async (what, fn) => { if (!(await p.evaluate(fn))) errs.push(`${tag} check failed: ${what}`); };
+    await check('card captions clear the tab bar', () => {
+      const bar = document.getElementById('sheetBody').getBoundingClientRect().bottom;
+      return [...document.querySelectorAll('.art-card .size')].every((n) => n.getBoundingClientRect().bottom <= bar);
+    });
     const box = await (await p.$('#canvas')).boundingBox();
     await p.mouse.click(box.x + box.width / 2, box.y + box.height * 0.33); await sleep(200);
-    await p.click('.art-card'); await sleep(300);
+    await p.click('.art-card'); await sleep(900);
+    const controlsInView = () => {
+      const v = document.getElementById('sheetBody').getBoundingClientRect();
+      return ['selTitle', 'wInput', 'hInput', 'tilt'].every((id) => {
+        const r = document.getElementById(id).getBoundingClientRect();
+        return r.height > 0 && r.top >= v.top && r.bottom <= v.bottom;
+      });
+    };
+    await check('controls of a newly hung piece are in view', controlsInView);
     await p.screenshot({ path: `${out}/${tag}-2-placed.png` });
     for (const t of ['layouts', 'frames', 'interiors', 'artwork']) {
       await p.click(`[data-tab=${t}]`); await sleep(250);
       await p.screenshot({ path: `${out}/${tag}-3-${t}.png` });
     }
+    await check('controls are in view after coming back to Artwork', controlsInView);
+    if (tag !== 'ipad') {
+      await p.click('[data-tab=artwork]'); await sleep(900);
+      await check('tapping Artwork again shows the library', () => document.getElementById('sheetBody').scrollTop === 0);
+      await (await p.$$('.art-card'))[1].click(); await sleep(900);
+      await check('swapping art keeps the library in place', () => document.getElementById('sheetBody').scrollTop === 0);
+    }
+    await p.mouse.click(box.x + box.width / 2, box.y + box.height * 0.06); await sleep(300);
+    await check('tapping bare wall deselects', () => document.getElementById('selPanel').hidden);
+    await p.mouse.click(box.x + box.width / 2, box.y + box.height * 0.33); await sleep(900);
+    await check('controls are in view after selecting on the wall', controlsInView);
+    await p.screenshot({ path: `${out}/${tag}-5-reselected.png` });
     await p.click('[data-tab=interiors]');
     await p.evaluate(() => document.querySelector('[data-view=angled]').click()); await sleep(300);
     await p.screenshot({ path: `${out}/${tag}-4-angled.png` });

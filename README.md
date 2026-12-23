@@ -11,7 +11,7 @@ Your artworks, room photos and projects are stored on that device only.
 
 ## How to use it
 - **+ button**: add a photo of your artwork, crop it, then type its real size.
-- **Artwork**: your library of artworks with their sizes. Tap a + spot on the wall, then tap an artwork to hang it there. Tap ⋮ to rename, resize, crop or delete.
+- **Artwork**: your library of artworks with their sizes. Tap a + spot on the wall, then tap an artwork to hang it there. Tap ⋮ to rename, resize, crop or delete. Select a piece on the wall and its size, tilt and other controls come into view; tap the Artwork tab again to go back to the library.
 - **Interiors**: pick a room (All, Recommended, My interiors, Favorites). Tap the heart to favourite. Add your own room photo. Under it:
   - **Views**: Straight or Angled.
   - **Colors**: repaint the wall, or pick any colour.

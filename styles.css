@@ -65,7 +65,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
   height: 44vh; min-height: 300px; max-height: 470px;
 }
 .grabber { width: 40px; height: 5px; border-radius: 3px; background: #4a4c53; margin: 8px auto 2px; flex: none; }
-.sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 0 12px; }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 0 20px; }
 .tab-panel { padding: 0 18px; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; margin: 6px 0 12px; }
 .panel-head h2 { font-size: 19px; font-weight: 600; margin: 0; }
@@ -92,6 +92,13 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .art-card .size { font-size: 13px; color: var(--muted); margin-top: 2px; }
 .dots { border: 0; background: none; color: var(--text); cursor: pointer; padding: 0 4px; font-size: 18px; line-height: 1; }
 .add-card .thumb { border: 1.5px dashed #4a4c53; background: transparent; color: var(--muted); font-size: 34px; }
+
+/* short phones: smaller cards so names and sizes clear the tab bar */
+@media (max-height: 740px) and (max-width: 899px) {
+  .art-card, .art-card .thumb { width: 96px; }
+  .art-card .thumb { height: 96px; }
+  .art-card .name { max-width: 72px; }
+}
 
 /* selected piece */
 .sel-panel { margin-top: 14px; background: var(--card); border-radius: var(--radius); padding: 12px 14px; }

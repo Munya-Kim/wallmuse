@@ -862,6 +862,8 @@
 
   /* ---------------- tabs ---------------- */
   function setTab(t) {
+    if (t === state.tab) scrollSheet(0, true);
+    else { shownSel = null; $('sheetBody').scrollTop = 0; }
     state.tab = t;
     document.querySelectorAll('#tabbar [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
     document.querySelectorAll('.tab-panel').forEach((p) => { p.hidden = p.dataset.panel !== t; });
@@ -869,10 +871,30 @@
   }
   document.querySelectorAll('#tabbar [data-tab]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
   function renderTab() {
-    if (state.tab === 'artwork') { renderLibrary(); renderSelPanel(); }
+    if (state.tab === 'artwork') { renderLibrary(); renderSelPanel(); followSelection(); }
     else if (state.tab === 'interiors') renderInteriors();
     else if (state.tab === 'frames') renderFrames();
     else if (state.tab === 'layouts') renderLayouts();
+  }
+
+  function scrollSheet(top, smooth) {
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    $('sheetBody').scrollTo({ top, behavior: smooth && !calm ? 'smooth' : 'auto' });
+  }
+  // When the selection changes, scroll the sheet to what comes next: the controls of a hung
+  // piece, or the library for an empty spot. Swapping art or adjusting a piece doesn't scroll.
+  let shownSel = null;
+  function followSelection() {
+    const p = selected();
+    const key = p ? p.id + (p.artId ? ':art' : ':empty') : '';
+    if (key === shownSel) return;
+    const smooth = shownSel !== null;
+    shownSel = key;
+    if (!p || !p.artId) { scrollSheet(0, smooth); return; }
+    const body = $('sheetBody');
+    const view = body.getBoundingClientRect(), panel = $('selPanel').getBoundingClientRect();
+    const gap = 10;
+    if (panel.top > view.top + gap && panel.bottom > view.bottom) scrollSheet(body.scrollTop + panel.top - view.top - gap, smooth);
   }
 
   /* ---------------- artwork tab ---------------- */

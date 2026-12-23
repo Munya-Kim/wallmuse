@@ -4,7 +4,7 @@ A scheduled task works through this list every morning, **one item per day**, to
 UI/UX items come from UX-REVIEW.md, kept by the WallMuse UI/UX thread.
 When an item ships, tick it and add the date. Batsi can reorder, add or delete lines at any time.
 
-- [ ] iPhone touch polish (UX-REVIEW.md items 1-3, 7, 8): 16 px inputs so Safari stops zooming, hover only on mouse devices plus press states, bigger resize-handle touch area, Apple system font first, no bounce when scrolling the sheet
+- [x] (2026-12-22) iPhone touch polish (UX-REVIEW.md items 1-3, 7, 8): 16 px inputs so Safari stops zooming, hover only on mouse devices plus press states, bigger resize-handle touch area, Apple system font first, no bounce when scrolling the sheet
 - [ ] Keep the selected piece's controls in view on iPhone and stop the tab bar cutting off card captions (UX-REVIEW.md item 4)
 - [ ] Hints and messages show above the sheet instead of over the wall, and hide when a dialog opens (UX-REVIEW.md item 5)
 - [ ] Bigger wall on iPhone: bottom panel starts short (tabs plus one row) and swipes up to expand, down to collapse (UX-REVIEW.md item 9, approved by Batsi 2026-12-21)

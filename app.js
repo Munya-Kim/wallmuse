@@ -562,7 +562,7 @@
     const s = artSize(p);
     const label = fmtWH(s.w, s.h);
     g.save();
-    g.font = `600 ${14 * u}px "Segoe UI", system-ui, -apple-system, sans-serif`;
+    g.font = `600 ${14 * u}px -apple-system, system-ui, "Segoe UI", sans-serif`;
     const tw = g.measureText(label).width;
     const lx = p.x, ly = Math.min(H - 20 * u, p.y + d.oh / 2 + 30 * u);
     const bw = tw + 22 * u, bh = 26 * u;
@@ -725,9 +725,28 @@
     const dx = pt.x - p.x, dy = pt.y - p.y;
     return { x: dx * Math.cos(a) - dy * Math.sin(a), y: dx * Math.sin(a) + dy * Math.cos(a) };
   }
-  function hitHandle(p, pt) {
-    const h = handlePos(p), l = toLocal(p, pt);
-    return Math.hypot(l.x - h.x, l.y - h.y) < 20 * uiScale();
+  function handleClient(p) {
+    const h = handlePos(p), a = p.tilt * Math.PI / 180;
+    let x = p.x + h.x * Math.cos(a) - h.y * Math.sin(a);
+    let y = p.y + h.x * Math.sin(a) + h.y * Math.cos(a);
+    if (isAngled()) { const q = fwd(x, y); x = q.x; y = q.y; }
+    const r = canvas.getBoundingClientRect(), v = VIEWS[viewKey];
+    return { x: r.left + (x - v.x) * r.width / v.w, y: r.top + (y - v.y) * r.height / v.h };
+  }
+  // Measured in screen pixels so the target is the same size in every view.
+  function hitHandle(p, pt, e) {
+    const h = handleClient(p);
+    const dist = Math.hypot(e.clientX - h.x, e.clientY - h.y);
+    if (e.pointerType === 'mouse') return dist < 20;
+    if (dist >= 28) return false;
+    const on = hitPiece(pt);
+    // On a small piece the finger target covers most of the art: its middle still moves it.
+    if (on === p) {
+      const l = toLocal(p, pt), hp = handlePos(p);
+      return Math.hypot(l.x - hp.x, l.y - hp.y) < Math.hypot(l.x, l.y);
+    }
+    // The outer ring must not steal taps meant for a neighbouring piece.
+    return !on || dist < 20;
   }
   function hitPiece(pt) {
     for (let i = state.pieces.length - 1; i >= 0; i--) {
@@ -755,7 +774,7 @@
     }
     if (pointers.size > 1) return;
     const pt = toFlat(e);
-    if (s && hitHandle(s, pt)) {
+    if (s && hitHandle(s, pt, e)) {
       const l = toLocal(s, pt);
       drag = { mode: 'resize', p: s, startDist: Math.max(1, Math.hypot(l.x, l.y)), start: artSize(s) };
     } else {
@@ -779,7 +798,7 @@
     if (!drag) {
       if (e.pointerType === 'mouse') {
         const s = selected();
-        canvas.style.cursor = s && hitHandle(s, pt) ? 'nwse-resize' : hitPiece(pt) ? 'move' : 'default';
+        canvas.style.cursor = s && hitHandle(s, pt, e) ? 'nwse-resize' : hitPiece(pt) ? 'move' : 'default';
       }
       return;
     }
@@ -811,6 +830,8 @@
   };
   canvas.addEventListener('pointerup', endPointer);
   canvas.addEventListener('pointercancel', endPointer);
+  // iOS Safari only applies :active press styles when the page listens for touches.
+  document.addEventListener('touchstart', () => {}, { passive: true });
 
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveProject(); return; }

@@ -103,6 +103,8 @@
   const fmt = (cm) => String(round1(toUnit(cm)));
   const fmtWH = (w, h) => `${fmt(w)} x ${fmt(h)} ${state.unit}`;
   const scene = () => SCENES.find((s) => s.id === state.sceneId) || SCENES[0];
+  // tall rooms fill the middle 800 of the 1600 units, so half of the full width is in view
+  const isTall = () => !state.interiorId && !state.camera && !!scene().tall;
   const interior = () => interiors.find((i) => i.id === state.interiorId) || null;
   const selected = () => state.pieces.find((p) => p.id === state.selectedId) || null;
   const artById = (id) => library.find((a) => a.id === id) || null;
@@ -114,6 +116,10 @@
     const a = artOf(p);
     if (a) return { w: a.widthCm, h: artH(a) };
     return { w: p.wCm, h: p.hCm };
+  }
+  // where art hangs by default: the middle, unless something in the room is in the way
+  function artX() {
+    return (!state.interiorId && !state.camera && scene().artX) || W / 2;
   }
   function artY() {
     if (state.interiorId || state.camera) return H * 0.4;
@@ -196,7 +202,8 @@
     };
   }
   function applySnapshot(s) {
-    state.sceneId = SCENES.some((x) => x.id === s.sceneId) ? s.sceneId : SCENES[0].id;
+    const known = SCENES.some((x) => x.id === s.sceneId);
+    state.sceneId = known ? s.sceneId : SCENES[0].id;
     state.interiorId = s.interiorId && interiors.some((i) => i.id === s.interiorId) ? s.interiorId : null;
     state.wallColor = s.wallColor || null;
     state.view = s.view === 'angled' ? 'angled' : 'straight';
@@ -209,6 +216,13 @@
     state.gapCm = s.gapCm || 8;
     state.pieces = (s.pieces || []).map((p) => makePiece(Object.assign({}, p, { artId: p.artId && artById(p.artId) ? p.artId : null })));
     state.selectedId = null;
+    if (!known && !state.interiorId) { // the room was taken out of the app: hang the art in the first room
+      state.wallWidthCm = scene().wallWidthCm;
+      const top = Math.min(...state.pieces.map((p) => p.y)), low = Math.max(...state.pieces.map((p) => p.y));
+      state.pieces.forEach((p) => { p.y += artY() - (top + low) / 2; });
+      rearrangeIfLayout();
+      keepInView();
+    }
   }
   let sessionTimer = 0;
   function markDirty() {
@@ -315,7 +329,7 @@
   /* ---------------- pieces ---------------- */
   function makePiece(opts) {
     return Object.assign({
-      id: newId('p'), artId: null, wCm: 35, hCm: 35, x: W / 2, y: artY(),
+      id: newId('p'), artId: null, wCm: 35, hCm: 35, x: artX(), y: artY(),
       frame: 'none', frameCm: 2, matCm: 0, matColor: MAT_COLORS[0], sideColor: 'wrap', tilt: 0, shadow: true,
     }, opts || {});
   }
@@ -338,10 +352,7 @@
   /* ---------------- scene layers ---------------- */
   const layerCache = new Map();
   function sceneLayers(sc, scale, color) {
-    if (sc.photo && !sc.img) {
-      window.WM_loadPhoto(sc).then(requestRender).catch((e) => toast(e.message));
-    }
-    const key = `${sc.id}@${scale}@${sc.photo ? !!sc.img : color || ''}`;
+    const key = `${sc.id}@${scale}@${color || ''}`;
     if (layerCache.has(key)) return layerCache.get(key);
     const mk = (layer) => {
       const c = document.createElement('canvas');
@@ -352,7 +363,7 @@
       return c;
     };
     const v = { back: mk('back'), front: mk('front') };
-    if (layerCache.size > 40) layerCache.clear();
+    if (layerCache.size > 16) layerCache.clear();
     layerCache.set(key, v);
     return v;
   }
@@ -598,6 +609,12 @@
       if (!front) coverDraw(g, it.img, it.img.width, it.img.height);
       return;
     }
+    if (scene().photo) {
+      const sc = scene();
+      if (!sc.img) window.WM_loadPhoto(sc).then(requestRender).catch((e) => toast(e.message));
+      window.WM_drawScene(sc, g, front ? 'front' : 'back');
+      return;
+    }
     const L = sceneLayers(scene(), scale, state.wallColor);
     g.drawImage(front ? L.front : L.back, 0, 0, W, H);
   }
@@ -623,7 +640,7 @@
   /* angled view: the wall is turned away to the right (a perspective transform) */
   const ANG = { k: 1.12, r: 0.68, cy: H * 0.42 };
   const angB = () => (1 / ANG.r - 1) / W;
-  const isAngled = () => state.view === 'angled' && !state.camera;
+  const isAngled = () => state.view === 'angled' && !state.camera && !isTall();
   function fwd(x, y) { const den = 1 + angB() * x; return { x: ANG.k * x / den, y: ANG.cy + (y - ANG.cy) / den }; }
   function inv(X, Y) { const b = angB(); const x = X / (ANG.k - b * X); return { x, y: ANG.cy + (Y - ANG.cy) * (1 + b * x) }; }
   function warpInfo() {
@@ -686,10 +703,15 @@
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(src, v.x * scale, v.y * scale, ow, oh, 0, 0, ow, oh);
   }
+  // canvas pixels per drawing unit that match the screen's own pixels
+  function liveScale() {
+    const s = canvas.clientWidth * (window.devicePixelRatio || 1) / VIEWS[viewKey].w;
+    return clamp(Math.round(s * 100) / 100, 1, 2.5);
+  }
   let raf = 0;
   function requestRender() {
     if (raf) return;
-    raf = requestAnimationFrame(() => { raf = 0; renderInto(canvas, 1, false, viewKey, [flatMain, warpMain]); });
+    raf = requestAnimationFrame(() => { raf = 0; if (viewKey !== wantedView()) fitStage(); renderInto(canvas, liveScale(), false, viewKey, [flatMain, warpMain]); });
   }
   function renderExport(vk, scale) {
     const out = document.createElement('canvas');
@@ -698,13 +720,18 @@
   }
 
   /* ---------------- stage sizing ---------------- */
+  function wantedView() {
+    if (isTall()) return 'portrait';
+    const col = $('stageCol');
+    return col.clientWidth / Math.max(1, col.clientHeight) >= 1.25 ? 'wide' : 'square';
+  }
   function fitStage() {
     const col = $('stageCol');
     const cs = getComputedStyle(col);
     const cw = col.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     const ch = col.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
     if (cw <= 0 || ch <= 0) return;
-    viewKey = cw / ch >= 1.25 ? 'wide' : 'square';
+    viewKey = wantedView();
     const v = VIEWS[viewKey];
     const ar = v.w / v.h;
     const w = Math.min(cw, ch * ar);
@@ -998,7 +1025,7 @@
   $('tilt').addEventListener('input', (e) => withSel((p) => { p.tilt = Number(e.target.value); }));
   $('tilt').addEventListener('dblclick', () => withSel((p) => { p.tilt = 0; }));
   $('shadow').addEventListener('change', (e) => withSel((p) => { p.shadow = e.target.checked; }));
-  $('btnCenter').addEventListener('click', () => withSel((p) => { p.x = W / 2; state.layoutMoved = true; }));
+  $('btnCenter').addEventListener('click', () => withSel((p) => { p.x = artX(); state.layoutMoved = true; }));
   $('btnDuplicate').addEventListener('click', () => {
     const p = selected();
     if (!p) return;
@@ -1034,7 +1061,7 @@
     if (p) {
       p.artId = artId;
     } else {
-      p = makePiece(Object.assign(styleFrom(state.pieces[state.pieces.length - 1]), { artId, x: W / 2, y: artY() }));
+      p = makePiece(Object.assign(styleFrom(state.pieces[state.pieces.length - 1]), { artId, x: artX(), y: artY() }));
       if (state.pieces.length) {
         // hang it to the right of what's already on the wall
         const k = ppcm();
@@ -1180,28 +1207,28 @@
     if (!items.length && f === 'favorites') box.append(el('div', 'empty-row', 'Tap the heart on a room to keep it here.'));
     items.forEach((item) => {
       const on = item.kind === 'scene' ? !state.interiorId && state.sceneId === item.sc.id : state.interiorId === item.it.id;
-      const card = el('div', 'int-card' + (on ? ' on' : ''));
+      const card = el('div', 'int-card' + (on ? ' on' : '') + (item.kind === 'scene' && item.sc.tall ? ' tall' : ''));
       card.setAttribute('role', 'button');
       const c = document.createElement('canvas');
-      c.width = 336; c.height = 210;
+      c.width = item.kind === 'scene' && item.sc.tall ? 240 : 420; c.height = item.kind === 'scene' && item.sc.tall ? 300 : 262;
       const g = c.getContext('2d');
       if (item.kind === 'scene') {
         if (item.sc.photo) {
           const t = new Image();
-          t.onload = () => g.drawImage(t, 0, 0, 336, 210);
+          t.onload = () => g.drawImage(t, 0, 0, c.width, c.height);
           t.src = item.sc.thumb;
         } else {
-          const L = sceneLayers(item.sc, 0.21, on ? state.wallColor : null);
-          g.drawImage(L.back, 0, 0, 336, 210);
-          g.drawImage(L.front, 0, 0, 336, 210);
+          const L = sceneLayers(item.sc, 0.2625, on ? state.wallColor : null);
+          g.drawImage(L.back, 0, 0, c.width, c.height);
+          g.drawImage(L.front, 0, 0, c.width, c.height);
         }
         card.append(c, el('span', 'label', item.sc.name), heartBtn(item.sc.id));
         if (item.sc.photo) card.append(el('span', 'dims', wallDims(item.sc)));
         card.addEventListener('click', () => selectScene(item.sc.id));
       } else {
         const img = item.it.img;
-        const s = Math.max(336 / img.width, 210 / img.height);
-        g.drawImage(img, (336 - img.width * s) / 2, (210 - img.height * s) / 2, img.width * s, img.height * s);
+        const s = Math.max(c.width / img.width, c.height / img.height);
+        g.drawImage(img, (c.width - img.width * s) / 2, (c.height - img.height * s) / 2, img.width * s, img.height * s);
         const del = el('button', 'trash');
         del.innerHTML = ICON_TRASH;
         del.setAttribute('aria-label', 'Delete room photo');
@@ -1220,13 +1247,14 @@
     });
     document.querySelectorAll('#interiorSubtabs button').forEach((b) => b.classList.toggle('on', b.dataset.sub === state.interiorSub));
     document.querySelectorAll('[data-subpanel]').forEach((p) => { p.hidden = p.dataset.subpanel !== state.interiorSub; });
-    document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === state.view));
+    document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === (isTall() ? 'straight' : state.view)));
     renderWallColors();
     updateWallWidthUI();
   }
   document.querySelectorAll('#interiorSubtabs button').forEach((b) => b.addEventListener('click', () => { state.interiorSub = b.dataset.sub; renderInteriors(); }));
   document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
     if (state.camera) { toast('Exit the camera view first.'); return; }
+    if (isTall() && b.dataset.view === 'angled') { toast('The angled view works on the wide rooms.'); return; }
     state.view = b.dataset.view;
     markDirty();
     renderInteriors();
@@ -1270,21 +1298,27 @@
 
   function selectScene(id) {
     const sc = SCENES.find((s) => s.id === id) || SCENES[0];
-    const prevY = artY();
+    const prevY = artY(), prevX = artX();
     state.interiorId = null;
     state.sceneId = sc.id;
     state.wallWidthCm = sc.wallWidthCm;
-    state.pieces.forEach((p) => { p.y = clamp(p.y + (artY() - prevY), 0, H); });
+    state.pieces.forEach((p) => { p.x += artX() - prevX; p.y = clamp(p.y + (artY() - prevY), 0, H); });
+    rearrangeIfLayout();
+    keepInView();
     markDirty();
     refreshAll();
+  }
+  // a tall room shows less to the left and right, so bring back anything that would be out of sight
+  function keepInView() {
+    if (isTall()) state.pieces.forEach((p) => { p.x = clamp(p.x, 440, 1160); });
   }
   function selectInterior(id) {
     const it = interiors.find((i) => i.id === id);
     if (!it) return;
-    const prevY = artY();
+    const prevY = artY(), prevX = artX();
     state.interiorId = id;
     state.wallWidthCm = it.wallWidthCm || 350;
-    state.pieces.forEach((p) => { p.y = clamp(p.y + (artY() - prevY), 0, H); });
+    state.pieces.forEach((p) => { p.x += artX() - prevX; p.y = clamp(p.y + (artY() - prevY), 0, H); });
     markDirty();
     refreshAll();
   }
@@ -1308,16 +1342,17 @@
   // Photo room wall sizes are estimates, so they always say "about".
   function wallDims(sc) {
     const n = (cm) => (state.unit === 'cm' ? Math.round(cm) : round1(cm / CM_PER_IN / 12));
-    return `about ${n(sc.wallCm[0])} x ${n(sc.wallCm[1])} ${state.unit === 'cm' ? 'cm' : 'ft'}`;
+    return `≈ ${n(sc.wallCm[0])} x ${n(sc.wallCm[1])} ${state.unit === 'cm' ? 'cm' : 'ft'}`;
   }
   function updateWallWidthUI() {
     const sc = scene(), photo = !state.interiorId && !state.camera && sc.photo;
     $('roomDims').hidden = !photo;
-    if (photo) $('roomDims').textContent = `${sc.name}: the wall you can see is ${wallDims(sc)} (width x height). ${sc.sizeNote} Photo: ${sc.credit} / Unsplash.`;
+    if (photo) $('roomDims').textContent = `${sc.name}: the wall you can see is ${wallDims(sc)} (width x height). ${sc.sizeNote} Picture: ${sc.credit}.`;
+    const seen = state.wallWidthCm * (isTall() ? 0.5 : 1);
     $('wallWidth').value = state.wallWidthCm;
     $('wallWidthVal').textContent = state.unit === 'cm'
-      ? `${Math.round(state.wallWidthCm)} cm`
-      : `${round1(state.wallWidthCm / CM_PER_IN / 12)} ft`;
+      ? `${Math.round(seen)} cm`
+      : `${round1(seen / CM_PER_IN / 12)} ft`;
   }
   $('wallWidth').addEventListener('input', (e) => {
     state.wallWidthCm = Number(e.target.value);
@@ -1525,7 +1560,7 @@
     const colW = cols.map((col) => Math.max(...col.map((p) => outer(p).w)));
     const colH = cols.map((col) => col.reduce((t, p) => t + outer(p).h, 0) + gap * (col.length - 1));
     const totW = colW.reduce((t, v) => t + v, 0) + gap * (cols.length - 1);
-    let x = W / 2 - (totW * k) / 2;
+    let x = artX() - (totW * k) / 2;
     const cy = artY();
     cols.forEach((col, ci) => {
       let y = cy - (colH[ci] * k) / 2;
@@ -1569,7 +1604,7 @@
       $('btnAR').classList.add('on');
       $('cameraBar').hidden = false;
       updateWallWidthUI();
-      const loop = () => { if (!state.camera) return; renderInto(canvas, 1, false, viewKey, [flatMain, warpMain]); requestAnimationFrame(loop); };
+      const loop = () => { if (!state.camera) return; renderInto(canvas, liveScale(), false, viewKey, [flatMain, warpMain]); requestAnimationFrame(loop); };
       loop();
       toast('Point at a wall. Set its width under Interiors › Scale for true size.', 4500);
     } catch (e) {
@@ -1891,6 +1926,7 @@
   $('btnExport').addEventListener('click', () => {
     if (!state.pieces.some((p) => p.artId)) { toast('Hang an artwork on the wall first.'); return; }
     exp.shape = viewKey;
+    document.querySelectorAll('#expShape button').forEach((x) => { x.hidden = isTall() && x.dataset.v !== 'portrait'; });
     document.querySelectorAll('#expShape button').forEach((x) => x.classList.toggle('on', x.dataset.v === exp.shape));
     const canShare = !!(navigator.canShare && navigator.share);
     $('exportShare').hidden = !canShare;

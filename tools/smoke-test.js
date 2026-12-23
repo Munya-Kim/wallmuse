@@ -10,7 +10,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'], headless: 'new', userDataDir: '/tmp/wm-prof-' + Date.now() });
   const errs = [];
   for (const [tag, vp] of [['iphone-se', { width: 375, height: 667, deviceScaleFactor: 2, isMobile: true, hasTouch: true }], ['iphone', { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true }], ['ipad', { width: 1024, height: 1366, deviceScaleFactor: 1, isMobile: true, hasTouch: true }]]) {
-    const p = await b.newPage();
+    const ctx = await b.createBrowserContext(); // fresh storage, so every screen size starts in the first room
+    const p = await ctx.newPage();
     await p.setViewport(vp);
     p.on('pageerror', (e) => errs.push(`${tag} pageerror: ${e.message}`));
     p.on('console', (m) => { if (m.type() === 'error' && !/manifest|ERR_FAILED/.test(m.text())) errs.push(`${tag} console: ${m.text()}`); });
@@ -22,8 +23,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const bar = document.getElementById('sheetBody').getBoundingClientRect().bottom;
       return [...document.querySelectorAll('.art-card .size')].every((n) => n.getBoundingClientRect().bottom <= bar);
     });
+    const artY = await p.evaluate(() => window.WM_SCENES[0].artY / 1000);
     const box = await (await p.$('#canvas')).boundingBox();
-    await p.mouse.click(box.x + box.width / 2, box.y + box.height * 0.33); await sleep(200);
+    await p.mouse.click(box.x + box.width / 2, box.y + box.height * artY); await sleep(200);
     await p.click('.art-card'); await sleep(900);
     const controlsInView = () => {
       const v = document.getElementById('sheetBody').getBoundingClientRect();
@@ -47,13 +49,28 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     }
     await p.mouse.click(box.x + box.width / 2, box.y + box.height * 0.06); await sleep(300);
     await check('tapping bare wall deselects', () => document.getElementById('selPanel').hidden);
-    await p.mouse.click(box.x + box.width / 2, box.y + box.height * 0.33); await sleep(900);
+    await p.mouse.click(box.x + box.width / 2, box.y + box.height * artY); await sleep(900);
     await check('controls are in view after selecting on the wall', controlsInView);
     await p.screenshot({ path: `${out}/${tag}-5-reselected.png` });
-    await p.click('[data-tab=interiors]');
+    await p.click('[data-tab=interiors]'); await sleep(250);
+    await p.click('[data-sub=scale]');
+    const photoRooms = await p.evaluate(() => window.WM_PHOTO_ROOMS.map((r) => r.id));
+    for (let i = 0; i < photoRooms.length; i++) {
+      await p.evaluate((n) => [...document.querySelectorAll('.int-card')].filter((c) => c.querySelector('.dims'))[n].click(), i);
+      const ok = await p.waitForFunction((id) => !!window.WM_SCENES.find((r) => r.id === id).img, { timeout: 5000 }, photoRooms[i]).catch(() => null);
+      if (!ok) errs.push(`${tag} check failed: photo room ${photoRooms[i]} loads`);
+      await sleep(150);
+      if (!(await p.evaluate((id) => {
+        const r = window.WM_SCENES.find((x) => x.id === id);
+        return Number(document.getElementById('wallWidth').value) === r.wallWidthCm && document.getElementById('roomDims').textContent.includes(`${r.wallCm[0]} x ${r.wallCm[1]} cm`);
+      }, photoRooms[i]))) errs.push(`${tag} check failed: ${photoRooms[i]} sets its wall size`);
+      if (tag === 'iphone') await p.screenshot({ path: `${out}/${tag}-6-${photoRooms[i]}.png` });
+    }
+    await check('a photo room can be exported', () => { try { document.getElementById('canvas').toDataURL(); return true; } catch (e) { return false; } });
+    await p.click('[data-sub=views]');
     await p.evaluate(() => document.querySelector('[data-view=angled]').click()); await sleep(300);
     await p.screenshot({ path: `${out}/${tag}-4-angled.png` });
-    await p.close();
+    await ctx.close();
   }
   await b.close();
   console.log(errs.length ? 'FAIL\n' + errs.join('\n') : 'PASS (screenshots in ' + out + ')');

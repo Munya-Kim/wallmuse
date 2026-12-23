@@ -338,7 +338,10 @@
   /* ---------------- scene layers ---------------- */
   const layerCache = new Map();
   function sceneLayers(sc, scale, color) {
-    const key = `${sc.id}@${scale}@${color || ''}`;
+    if (sc.photo && !sc.img) {
+      window.WM_loadPhoto(sc).then(requestRender).catch((e) => toast(e.message));
+    }
+    const key = `${sc.id}@${scale}@${sc.photo ? !!sc.img : color || ''}`;
     if (layerCache.has(key)) return layerCache.get(key);
     const mk = (layer) => {
       const c = document.createElement('canvas');
@@ -627,6 +630,7 @@
     const it = interior();
     if (it) return { fy: H, wall: '#bdb8b0', floor: '#7d776e' };
     const sc = scene();
+    if (sc.photo) return { fy: H, wall: shade(sc.wall[1], -0.1), floor: sc.floor };
     const wallC = state.wallColor ? shade(state.wallColor, -0.12) : shade(sc.wall[1], -0.1);
     return { fy: sc.floorY, wall: wallC, floor: sc.floor };
   }
@@ -1182,10 +1186,17 @@
       c.width = 336; c.height = 210;
       const g = c.getContext('2d');
       if (item.kind === 'scene') {
-        const L = sceneLayers(item.sc, 0.21, on ? state.wallColor : null);
-        g.drawImage(L.back, 0, 0, 336, 210);
-        g.drawImage(L.front, 0, 0, 336, 210);
+        if (item.sc.photo) {
+          const t = new Image();
+          t.onload = () => g.drawImage(t, 0, 0, 336, 210);
+          t.src = item.sc.thumb;
+        } else {
+          const L = sceneLayers(item.sc, 0.21, on ? state.wallColor : null);
+          g.drawImage(L.back, 0, 0, 336, 210);
+          g.drawImage(L.front, 0, 0, 336, 210);
+        }
         card.append(c, el('span', 'label', item.sc.name), heartBtn(item.sc.id));
+        if (item.sc.photo) card.append(el('span', 'dims', wallDims(item.sc)));
         card.addEventListener('click', () => selectScene(item.sc.id));
       } else {
         const img = item.it.img;
@@ -1225,8 +1236,8 @@
   function renderWallColors() {
     const box = $('wallColors');
     box.textContent = '';
-    const custom = !!state.interiorId;
-    $('colorHint').textContent = custom ? 'Wall colours work on the built-in rooms, not on your own photos.' : '';
+    const custom = !!state.interiorId || !!scene().photo;
+    $('colorHint').textContent = custom ? 'Wall colours work on the built-in rooms, not on photos.' : '';
     const opt = (bg, label, on, fn) => {
       const b = el('button', 'round-opt' + (on ? ' on' : ''));
       const i = el('i');
@@ -1294,7 +1305,15 @@
     } catch (err) { toast(err.message); }
   });
 
+  // Photo room wall sizes are estimates, so they always say "about".
+  function wallDims(sc) {
+    const n = (cm) => (state.unit === 'cm' ? Math.round(cm) : round1(cm / CM_PER_IN / 12));
+    return `about ${n(sc.wallCm[0])} x ${n(sc.wallCm[1])} ${state.unit === 'cm' ? 'cm' : 'ft'}`;
+  }
   function updateWallWidthUI() {
+    const sc = scene(), photo = !state.interiorId && !state.camera && sc.photo;
+    $('roomDims').hidden = !photo;
+    if (photo) $('roomDims').textContent = `${sc.name}: the wall you can see is ${wallDims(sc)} (width x height). ${sc.sizeNote} Photo: ${sc.credit} / Unsplash.`;
     $('wallWidth').value = state.wallWidthCm;
     $('wallWidthVal').textContent = state.unit === 'cm'
       ? `${Math.round(state.wallWidthCm)} cm`
@@ -1861,7 +1880,8 @@
   segment('expShape', 'shape', (v) => v);
   segment('expSize', 'scale', Number);
   segment('expFormat', 'format', (v) => v);
-  function exportBlob() {
+  async function exportBlob() {
+    if (!state.interiorId && !state.camera) await window.WM_loadPhoto(scene());
     return new Promise((res, rej) => {
       const c = renderExport(exp.shape, exp.scale);
       c.toBlob((b) => (b ? res(b) : rej(new Error('Export failed'))), exp.format === 'png' ? 'image/png' : 'image/jpeg', 0.93);

@@ -110,6 +110,7 @@
               <div class="field-head"><label for="wallWidth">Visible wall width</label><output id="wallWidthVal"></output></div>
               <input type="range" id="wallWidth" min="100" max="1200" step="5">
             </div>
+            <p class="hint" id="roomDims" hidden></p>
             <p class="hint">How wide the wall in the picture is, edge to edge. It sets the real-size scale, so measure your own wall when using your own photo or the camera.</p>
           </div>
         </div>
@@ -287,6 +288,7 @@
 <input type="color" id="colorPicker" class="offscreen" tabindex="-1" aria-hidden="true">
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+<script src="rooms/rooms.js"></script>
 <script src="scenes.js"></script>
 <script src="app.js"></script>
 </body>

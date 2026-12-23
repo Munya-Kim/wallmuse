@@ -122,6 +122,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .int-card canvas, .int-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .int-card.on { outline-color: var(--accent); }
 .int-card .label { position: absolute; left: 8px; bottom: 6px; font-size: 12px; font-weight: 600; background: rgba(0, 0, 0, .55); padding: 2px 8px; border-radius: 10px; }
+.int-card .dims { position: absolute; left: 8px; top: 6px; font-size: 11px; font-weight: 600; background: rgba(0, 0, 0, .55); padding: 2px 7px; border-radius: 10px; }
 .heart, .trash {
   position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; border-radius: 50%; border: 0; cursor: pointer;
   background: rgba(30, 30, 34, .72); display: flex; align-items: center; justify-content: center; color: #fff;

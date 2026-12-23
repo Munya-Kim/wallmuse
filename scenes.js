@@ -466,9 +466,52 @@
   };
 
   const SCENES = [living, reading, bedroom, gallery, entry, office, dining];
-  window.WM_SCENES = SCENES;
+
+  /* Photo rooms come from rooms/rooms.js (loaded before this file).
+   * Each picture is a data URL in its own rooms/<id>.js file, loaded the first time it is needed.
+   * That keeps export working when index.html is opened straight from a folder.
+   * front = outlines (in 1600 x 1000 coordinates) of things that stand in front of the artwork. */
+  const PHOTO_ROOMS = window.WM_PHOTO_ROOMS || [];
+  const loading = new Map();
+  window.WM_PHOTO_DATA = window.WM_PHOTO_DATA || {};
+  window.WM_loadPhoto = function (sc) {
+    if (!sc.photo || sc.img) return Promise.resolve(sc);
+    if (loading.has(sc.id)) return loading.get(sc.id);
+    const p = new Promise((res, rej) => {
+      const fail = () => { loading.delete(sc.id); rej(new Error(`Could not load the ${sc.name} photo. Check your connection and try again.`)); };
+      const s = document.createElement('script');
+      s.src = `rooms/${sc.id}.js`;
+      s.onerror = fail;
+      s.onload = () => {
+        const img = new Image();
+        img.onload = () => { sc.img = img; delete window.WM_PHOTO_DATA[sc.id]; res(sc); };
+        img.onerror = fail;
+        img.src = window.WM_PHOTO_DATA[sc.id] || '';
+      };
+      document.head.append(s);
+    });
+    loading.set(sc.id, p);
+    return p;
+  };
+  function drawPhoto(sc, g, layer) {
+    if (!sc.img) {
+      if (layer === 'back') { g.fillStyle = sc.wall[0]; g.fillRect(0, 0, W, H); } // shown while the photo loads
+      return;
+    }
+    if (layer === 'back') { g.drawImage(sc.img, 0, 0, W, H); return; }
+    if (!sc.front) return;
+    g.save();
+    g.beginPath();
+    sc.front.forEach((pts) => { pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); });
+    g.clip('evenodd');
+    g.drawImage(sc.img, 0, 0, W, H);
+    g.restore();
+  }
+
+  window.WM_SCENES = PHOTO_ROOMS.concat(SCENES);
   window.WM_shade = shade;
   window.WM_drawScene = function (scene, g, layer, wallColor) {
+    if (scene.photo) { drawPhoto(scene, g, layer); return; }
     wallOverride = wallColor || null;
     try { scene[layer](g); } finally { wallOverride = null; }
   };

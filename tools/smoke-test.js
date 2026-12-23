@@ -1,4 +1,4 @@
-// Smoke test for WallMuse. Usage: node tools/smoke-test.js /path/to/index.html [outdir]
+// Smoke test for WallMuse. Usage: node tools/smoke-test.js /path/to/index.html [outdir] [iphone-se|iphone|ipad]
 // Needs puppeteer-core (npm i puppeteer-core@23 in a scratch folder, run with NODE_PATH pointing at it) and Google Chrome at /usr/bin/google-chrome.
 const puppeteer = require('puppeteer-core');
 const path = require('path');
@@ -7,9 +7,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const file = path.resolve(process.argv[2] || 'index.html');
   const out = process.argv[3] || '/tmp/wallmuse-shots';
   require('fs').mkdirSync(out, { recursive: true });
-  const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'], headless: 'new', userDataDir: '/tmp/wm-prof-' + Date.now() });
+  const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'], headless: 'new', userDataDir: '/tmp/wm-prof-' + process.pid + '-' + Date.now() });
   const errs = [];
-  for (const [tag, vp] of [['iphone-se', { width: 375, height: 667, deviceScaleFactor: 2, isMobile: true, hasTouch: true }], ['iphone', { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true }], ['ipad', { width: 1024, height: 1366, deviceScaleFactor: 1, isMobile: true, hasTouch: true }]]) {
+  for (const [tag, vp] of [['iphone-se', { width: 375, height: 667, deviceScaleFactor: 2, isMobile: true, hasTouch: true }], ['iphone', { width: 390, height: 844, deviceScaleFactor: 3, isMobile: true, hasTouch: true }], ['ipad', { width: 1024, height: 1366, deviceScaleFactor: 1, isMobile: true, hasTouch: true }]]) {
+    if (process.argv[4] && process.argv[4] !== tag) continue;
     const ctx = await b.createBrowserContext(); // fresh storage, so every screen size starts in the first room
     const p = await ctx.newPage();
     await p.setViewport(vp);
@@ -64,6 +65,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         const r = window.WM_SCENES.find((x) => x.id === id);
         return Number(document.getElementById('wallWidth').value) === r.wallWidthCm && document.getElementById('roomDims').textContent.includes(`${r.wallCm[0]} x ${r.wallCm[1]} cm`);
       }, photoRooms[i]))) errs.push(`${tag} check failed: ${photoRooms[i]} sets its wall size`);
+      if (!(await p.evaluate(() => { const c = document.getElementById('canvas'); return c.width >= c.clientWidth * devicePixelRatio * 0.98; }))) errs.push(`${tag} check failed: ${photoRooms[i]} is drawn as sharp as the screen`);
       if (tag === 'iphone') await p.screenshot({ path: `${out}/${tag}-6-${photoRooms[i]}.png` });
     }
     await check('a photo room can be exported', () => { try { document.getElementById('canvas').toDataURL(); return true; } catch (e) { return false; } });

@@ -158,7 +158,7 @@
   /* ---------------- Living room ---------------- */
   const living = {
     id: 'living', name: 'Living room', wallWidthCm: 520, artY: 330,
-    floorY: 720, floor: '#8d6440', wall: ['#ece3d5', '#dccfbb'], recommended: true,
+    floorY: 720, floor: '#8d6440', wall: ['#ece3d5', '#dccfbb'],
     back(g) {
       const fy = 720;
       wall(g, fy, '#ece3d5', '#dccfbb');
@@ -203,7 +203,7 @@
   /* ---------------- Bedroom ---------------- */
   const bedroom = {
     id: 'bedroom', name: 'Bedroom', wallWidthCm: 470, artY: 300,
-    floorY: 740, floor: '#a5835c', wall: ['#cdd7c8', '#b8c4b2'], recommended: true,
+    floorY: 740, floor: '#a5835c', wall: ['#cdd7c8', '#b8c4b2'],
     back(g) {
       const fy = 740;
       wall(g, fy, '#cdd7c8', '#b8c4b2');
@@ -293,7 +293,7 @@
   /* ---------------- Gallery ---------------- */
   const gallery = {
     id: 'gallery', name: 'Gallery wall', wallWidthCm: 650, artY: 400,
-    floorY: 800, floor: '#a9a59d', wall: ['#f6f5f2', '#e8e5df'], recommended: true,
+    floorY: 800, floor: '#a9a59d', wall: ['#f6f5f2', '#e8e5df'],
     back(g) {
       const fy = 800;
       wall(g, fy, '#f6f5f2', '#e8e5df');
@@ -377,7 +377,7 @@
   /* ---------------- Reading corner ---------------- */
   const reading = {
     id: 'reading', name: 'Reading corner', wallWidthCm: 400, artY: 320,
-    floorY: 760, floor: '#8f7c64', wall: ['#e4e1dc', '#d2cec7'], recommended: true,
+    floorY: 760, floor: '#8f7c64', wall: ['#e4e1dc', '#d2cec7'],
     back(g) {
       const fy = 760;
       wall(g, fy, '#e4e1dc', '#d2cec7');
@@ -494,17 +494,18 @@
     return p;
   };
   function drawPhoto(sc, g, layer) {
+    const x = sc.tall ? 400 : 0, w = sc.tall ? 800 : W;
     if (!sc.img) {
       if (layer === 'back') { g.fillStyle = sc.wall[0]; g.fillRect(0, 0, W, H); } // shown while the photo loads
       return;
     }
-    if (layer === 'back') { g.drawImage(sc.img, 0, 0, W, H); return; }
+    if (layer === 'back') { g.drawImage(sc.img, x, 0, w, H); return; }
     if (!sc.front) return;
     g.save();
     g.beginPath();
     sc.front.forEach((pts) => { pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); });
     g.clip('evenodd');
-    g.drawImage(sc.img, 0, 0, W, H);
+    g.drawImage(sc.img, x, 0, w, H);
     g.restore();
   }
 

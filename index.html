@@ -29,7 +29,7 @@
       </svg>
       <span>WallMuse</span>
     </div>
-    <button class="pill-btn" id="btnExport">Export</button>
+    <button class="pill-btn" id="btnExport">Save picture</button>
   </header>
 
   <main class="main">
@@ -259,22 +259,16 @@
 <!-- Export modal -->
 <div class="modal" id="exportModal" hidden>
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="expTitle">
-    <h3 id="expTitle">Export image</h3>
-    <div class="drawer-label">Shape</div>
-    <div class="seg" id="expShape">
-      <button data-v="wide">Wide</button>
-      <button data-v="square">Square</button>
-      <button data-v="portrait">Portrait</button>
-    </div>
-    <div class="drawer-label">Quality</div>
-    <div class="seg" id="expSize">
-      <button data-v="1">Standard</button>
-      <button data-v="2" class="on">High</button>
-    </div>
-    <div class="drawer-label">Format</div>
-    <div class="seg" id="expFormat">
-      <button data-v="jpeg" class="on">JPG</button>
-      <button data-v="png">PNG</button>
+    <h3 id="expTitle">Save picture</h3>
+    <div class="exp-preview"><img id="expPreview" alt="Your finished picture"></div>
+    <p class="hint" id="expHint" role="status"></p>
+    <div id="expShapeRow">
+      <div class="drawer-label">Shape</div>
+      <div class="seg" id="expShape">
+        <button data-v="wide">Wide</button>
+        <button data-v="square">Square</button>
+        <button data-v="portrait">Portrait</button>
+      </div>
     </div>
     <div class="modal-actions">
       <button class="btn ghost" id="exportCancel">Cancel</button>

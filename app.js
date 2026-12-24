@@ -185,7 +185,7 @@
     put(store, v) { return this.run(store, 'readwrite', (s) => s.put(v)); },
     del(store, id) { return this.run(store, 'readwrite', (s) => s.delete(id)); },
   };
-  const artRecord = (a) => ({ id: a.id, name: a.name, src: a.src, rotation: a.rotation, crop: a.crop, quad: a.quad || null, widthCm: a.widthCm, created: a.created });
+  const artRecord = (a) => ({ id: a.id, name: a.name, src: a.src, rotation: a.rotation, crop: a.crop, quad: a.quad || null, quadRatio: a.quadRatio || null, widthCm: a.widthCm, created: a.created });
   function persistArt(a) {
     clearTimeout(a._t);
     a._t = setTimeout(() => DB.put('artworks', artRecord(a)).catch(() => {}), 400);
@@ -284,13 +284,13 @@
     return c;
   }
   // quad = the artwork's corners in the turned photo (top left, top right, bottom right, bottom left), as fractions.
-  // With one, the photo is straightened before it is cropped.
-  function straightCanvas(img, rot, quad) {
+  // With one, the photo is straightened before it is cropped. ratio = its real width / height, if the user typed it.
+  function straightCanvas(img, rot, quad, ratio) {
     const r = rotatedCanvas(img, rot);
-    return quad ? window.WM_flatten(r, quad.map(([x, y]) => [x * r.width, y * r.height]), 2400) : r;
+    return quad ? window.WM_flatten(r, quad.map(([x, y]) => [x * r.width, y * r.height]), 2400, ratio) : r;
   }
   function buildArt(a) {
-    const r = straightCanvas(a.img, a.rotation, a.quad);
+    const r = straightCanvas(a.img, a.rotation, a.quad, a.quadRatio);
     const cx = Math.round(a.crop.x * r.width), cy = Math.round(a.crop.y * r.height);
     const cw = Math.max(1, Math.round(a.crop.w * r.width)), ch = Math.max(1, Math.round(a.crop.h * r.height));
     const c = document.createElement('canvas');
@@ -1136,9 +1136,9 @@
         const name = /^(IMG|DSC|PXL|image)[-_ ]?\d+/i.test(base) || !base ? nextArtName() : base;
         let opts = { name };
         if (files.length === 1) {
-          const r = await openCrop(img, 0, null, null);
+          const r = await openCrop(img, 0, null);
           if (!r) return;
-          opts = Object.assign(opts, { rotation: r.rotation, crop: r.crop, quad: r.quad });
+          opts = Object.assign(opts, { rotation: r.rotation, crop: r.crop, quad: r.quad, quadRatio: r.quadRatio });
         }
         const a = await addArtwork(src, img, opts);
         placeArt(a.id);
@@ -1160,6 +1160,9 @@
     $('artName').value = a.name;
     document.querySelectorAll('.unit-label').forEach((x) => { x.textContent = `(${state.unit})`; });
     fillArtModal();
+    $('artSizeHint').textContent = a.quad
+      ? 'Enter the real size of the artwork. The shape was worked out from the corners you placed, so correct the height if it is a little off.'
+      : "Enter the real size of the artwork. Height follows the image's shape.";
     $('artModal').hidden = false;
     if (isNew) setTimeout(() => $('artW').select(), 50);
   }
@@ -1180,15 +1183,30 @@
   }
   $('artName').addEventListener('input', (e) => { modalArt.name = e.target.value.slice(0, 40) || 'Artwork'; persistArt(modalArt); });
   $('artW').addEventListener('input', (e) => { const v = parseFloat(e.target.value); if (v > 0) { modalArt.widthCm = clamp(fromUnit(v), 1, 1000); fillArtModal('w'); artChanged(); } });
-  $('artH').addEventListener('input', (e) => { const v = parseFloat(e.target.value); if (v > 0) { modalArt.widthCm = clamp(fromUnit(v) * modalArt.art.width / modalArt.art.height, 1, 1000); fillArtModal('h'); artChanged(); } });
-  $('artDone').addEventListener('click', () => { $('artModal').hidden = true; refreshAll(); });
+  // A straightened photo's shape is an estimate, so its height can be corrected without changing the width.
+  $('artH').addEventListener('change', (e) => {
+    const a = modalArt, v = parseFloat(e.target.value);
+    if (!a.quad || !(v > 0)) return;
+    const ratio = clamp(a.widthCm / fromUnit(v), 0.1, 10);
+    a.quadRatio = ratio * a.crop.h / a.crop.w;
+    buildArt(a);
+    fillArtModal('h');
+    artChanged();
+  });
+  $('artH').addEventListener('input', (e) => { if (modalArt.quad) return; const v = parseFloat(e.target.value); if (v > 0) { modalArt.widthCm = clamp(fromUnit(v) * modalArt.art.width / modalArt.art.height, 1, 1000); fillArtModal('h'); artChanged(); } });
+  $('artDone').addEventListener('click', () => {
+    clearTimeout(modalArt._t); // save now: the app may be closed straight after
+    DB.put('artworks', artRecord(modalArt)).catch(() => {});
+    $('artModal').hidden = true;
+    refreshAll();
+  });
   $('artCrop').addEventListener('click', async () => {
     const a = modalArt;
     $('artModal').hidden = true;
-    const r = await openCrop(a.img, a.rotation, a.crop, a.quad);
+    const r = await openCrop(a.img, a.rotation, a.crop, a.quad, a.quadRatio);
     if (r) {
       const oldLong = Math.max(a.widthCm, artH(a));
-      a.rotation = r.rotation; a.crop = r.crop; a.quad = r.quad;
+      a.rotation = r.rotation; a.crop = r.crop; a.quad = r.quad; a.quadRatio = r.quadRatio;
       buildArt(a);
       a.widthCm = defaultWidthFor(a, oldLong);
       artChanged();
@@ -1675,7 +1693,7 @@
 
   /* ---------------- crop modal ---------------- */
   const cc = $('cropCanvas');
-  const crop = { img: null, rot: 0, R: null, rect: null, ratio: 0, resolve: null, s: 1, dpr: 1, drag: null, mode: 'crop', quad: null, base: null, pad: 0 };
+  const crop = { img: null, rot: 0, R: null, rect: null, ratio: 0, resolve: null, s: 1, dpr: 1, drag: null, mode: 'crop', quad: null, quadRatio: null, base: null, pad: 0 };
   function buildRatioChips() {
     const box = $('ratioChips');
     box.textContent = '';
@@ -1686,7 +1704,7 @@
     });
   }
   function setupCropRot(frac) {
-    crop.R = straightCanvas(crop.img, crop.rot, crop.quad);
+    crop.R = straightCanvas(crop.img, crop.rot, crop.quad, crop.quadRatio);
     const R = crop.R;
     crop.rect = frac
       ? { x: frac.x * R.width, y: frac.y * R.height, w: frac.w * R.width, h: frac.h * R.height }
@@ -1730,6 +1748,7 @@
       crop.quad = crop.quad.map(([x, y]) => [1 - y, x]);
       crop.quad.unshift(crop.quad.pop());
     }
+    if (crop.quadRatio && quarters % 2) crop.quadRatio = 1 / crop.quadRatio;
     setupCropRot(null);
     setCropMode(crop.mode);
     layoutCrop();
@@ -1879,6 +1898,7 @@
       if (!window.WM_isConvex(next.map(([x, y]) => [x * crop.base.width, y * crop.base.height]))) return;
       crop.corners = next;
       crop.quad = next.map((c) => c.slice());
+      crop.quadRatio = null;
       crop.moved = true;
       drawCrop();
       return;
@@ -1916,13 +1936,14 @@
   };
   cc.addEventListener('pointerup', endCropDrag);
   cc.addEventListener('pointercancel', endCropDrag);
-  function openCrop(img, rotation, frac, quad) {
+  function openCrop(img, rotation, frac, quad, quadRatio) {
     return new Promise((resolve) => {
       crop.img = img;
       crop.rot = rotation || 0;
       crop.ratio = 0;
       crop.resolve = resolve;
       crop.quad = quad || null;
+      crop.quadRatio = quadRatio || null;
       crop.moved = false;
       crop.drag = null;
       setCropMode('crop');
@@ -1940,12 +1961,12 @@
   }
   $('rotLeft').addEventListener('click', () => turnPhoto(3));
   $('rotRight').addEventListener('click', () => turnPhoto(1));
-  $('cropReset').addEventListener('click', () => { crop.ratio = 0; crop.quad = null; crop.moved = false; buildRatioChips(); setupCropRot(null); setCropMode(crop.mode); layoutCrop(); });
+  $('cropReset').addEventListener('click', () => { crop.ratio = 0; crop.quad = crop.quadRatio = null; crop.moved = false; buildRatioChips(); setupCropRot(null); setCropMode(crop.mode); layoutCrop(); });
   $('cropCancel').addEventListener('click', () => closeCrop(null));
   $('cropApply').addEventListener('click', () => {
     if (crop.moved) { setupCropRot(null); crop.moved = false; } // straightened and not cropped since
     const R = crop.R, r = crop.rect;
-    closeCrop({ rotation: crop.rot, crop: { x: r.x / R.width, y: r.y / R.height, w: r.w / R.width, h: r.h / R.height }, quad: crop.quad });
+    closeCrop({ rotation: crop.rot, crop: { x: r.x / R.width, y: r.y / R.height, w: r.w / R.width, h: r.h / R.height }, quad: crop.quad, quadRatio: crop.quadRatio });
   });
 
   /* ---------------- menu, projects ---------------- */

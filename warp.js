@@ -45,9 +45,10 @@
     return ratio > plain / 2 && ratio < plain * 2 ? ratio : plain;
   }
 
-  /* Cuts the four-cornered area `q` out of a canvas and returns it as a flat, straight canvas. */
-  function flatten(src, q, maxSide) {
-    const ratio = trueRatio(q, src.width, src.height);
+  /* Cuts the four-cornered area `q` out of a canvas and returns it as a flat, straight canvas.
+   * Its width / height is worked out from the corners, unless `known` gives it. */
+  function flatten(src, q, maxSide, known) {
+    const ratio = known || trueRatio(q, src.width, src.height);
     let w = Math.max(side(q[0], q[1]), side(q[3], q[2])), h = Math.max(side(q[0], q[3]), side(q[1], q[2]));
     if (w / h > ratio) h = w / ratio; else w = h * ratio;
     const s = Math.min(1, maxSide / Math.max(w, h));

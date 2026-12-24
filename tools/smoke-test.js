@@ -151,9 +151,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     if (Math.abs(flat.ratio - 1.5) > 0.06) errs.push(`${tag} check failed: a straightened 600 x 400 poster gets its real shape (ratio ${flat.ratio})`);
     const want = [[220, 40, 40], [40, 200, 40], [40, 40, 220], [230, 210, 40], [220, 40, 40], [230, 210, 40]];
     if (!want.every((c, i) => c.every((v, k) => Math.abs(v - flat.quarters[i][k]) < 40))) errs.push(`${tag} check failed: straightened colours (${JSON.stringify(flat.quarters)})`);
-    await p.click('#artDone');
+    await p.evaluate(() => { const h = document.getElementById('artH'); h.value = 40; h.dispatchEvent(new Event('input')); h.dispatchEvent(new Event('change')); });
+    await check('the height of a straightened artwork can be corrected', () => document.getElementById('artW').value === '50' && document.getElementById('artH').value === '40');
+    await p.click('#artDone'); await sleep(300); // time for the save to reach the disk
     await p.reload(); await sleep(1500);
-    await check('a straightened artwork is still straight after reopening', () => { const c = document.querySelector('#artLibrary canvas'); return Math.abs(c.width / c.height - 1.5) < 0.07; });
+    await check('a straightened artwork keeps its corrected shape after reopening', () => { const c = document.querySelector('#artLibrary canvas'); return Math.abs(c.width / c.height - 1.25) < 0.02; });
     await ctx.close();
   }
   await b.close();

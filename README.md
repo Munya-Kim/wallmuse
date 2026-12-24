@@ -15,7 +15,7 @@ Your artworks, room photos and projects are stored on that device only.
 - **Room light**: in the built-in rooms your art takes on the light of the wall behind it (sun patches, dim corners, warm lamps), and its shadow falls the same way as the room's own shadows. Turn it off for a piece with the Room light switch to see its exact colours.
 - **Straighten**: for a photo taken at an angle, tap Straighten in the crop window and drag the four dots onto the corners of the artwork. It comes out flat, in its real proportions.
 - **Interiors**: pick a room (All, My interiors, Favorites). "≈ ... cm" is the estimated size of the wall in the picture. Tap the heart to favourite. Add your own room photo. Under it:
-  - **Views**: Straight or Angled.
+  - **Views**: Straight or Angled. The 3D rooms (the first ones in the list) have a real second view from the side.
   - **Colors**: repaint the wall in any built-in room. Shadows, sun patches and wall texture stay. Not available on your own room photos.
   - **Scale**: how wide the wall is, so sizes are true to life.
 - **Frames**: No frame (with side colour: pick, image wrap, white, black), Gallery frames with mats, Float frames and Classic frames. Adjust frame width, mat and mat colour.
@@ -31,4 +31,6 @@ Your artworks, room photos and projects are stored on that device only.
 - `rooms/`: the photo rooms. `rooms.js` lists each one with its wall size, what that size was worked out from, and the photo credit. Pictures are from Unsplash and Pexels under their free licences
 - `rooms/light.js`: how light falls on the wall of each room. Made by `tools/make-light.py`; run it again after adding a room
 - `rooms/walls.js`: where the painted wall is in each room, for wall colours. Made by `tools/make-walls.py`
+- `rooms/rooms3d.js`: WallMuse's own 3D rooms, built to exact size. Each has `rooms/<room>.js` (the picture, its wall cut-out and its light) and `rooms/<room>-angled.js` (the side view)
+- `tools/rooms3d/`: how those rooms are made. `rooms.py` describes each room, `lib.py` is the furniture and material kit, `render.py` renders a room with Blender (`pip install bpy`) and `pack.py` turns the renders into the files above
 - `manifest.json`, `icon-180.png`, `icon-512.png`: home screen icon

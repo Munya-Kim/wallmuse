@@ -447,11 +447,12 @@
     g.stroke();
   }
 
-  // the side of the piece that faces the viewer in the angled view
-  function drawSideFace(g, p, d, a) {
+  // the side of the piece that faces the viewer in the angled view: the left one, or the right one when seen from the right
+  function drawSideFace(g, p, d, a, right) {
     const hw = d.ow / 2, hh = d.oh / 2;
     const dw = d.f.depth * d.k * 0.45;
     g.save();
+    if (right) g.scale(-1, 1);
     g.beginPath();
     g.moveTo(-hw, -hh);
     g.lineTo(-hw - dw, -hh + dw * 0.22);
@@ -461,7 +462,8 @@
     g.clip();
     if (d.f.cat === 'none') {
       if (p.sideColor === 'wrap' && a) {
-        g.drawImage(a.art, 0, 0, Math.max(2, a.art.width * 0.04), a.art.height, -hw - dw, -hh, dw, d.oh);
+        const cw = Math.max(2, a.art.width * 0.04);
+        g.drawImage(a.art, right ? a.art.width - cw : 0, 0, cw, a.art.height, -hw - dw, -hh, dw, d.oh);
       } else {
         g.fillStyle = p.sideColor === 'wrap' ? '#fbfbfa' : p.sideColor;
         g.fillRect(-hw - dw, -hh, dw, d.oh);
@@ -512,7 +514,7 @@
       g.fillRect(-hw, -hh, d.ow, d.oh);
       g.restore();
     }
-    if (angled) drawSideFace(g, p, d, a);
+    if (angled) drawSideFace(g, p, d, a, angled === 'right');
 
     const colors = d.f.color ? FRAME_COLORS[d.f.color] : null;
     if (d.border > 0) drawFrame(g, colors, hw, hh, d.border, p.id, fromRight);
@@ -570,7 +572,7 @@
       // the same light as the wall behind: brighter in the sun, dimmer in the corners, warmer near a lamp
       const side = angled ? d.f.depth * d.k * 0.45 : 0;
       g.beginPath();
-      g.rect(-hw - side, -hh, d.ow + side, d.oh);
+      g.rect(angled === 'right' ? -hw : -hw - side, -hh, d.ow + side, d.oh);
       g.clip();
       g.rotate(-p.tilt * Math.PI / 180);
       g.translate(-p.x, -p.y);
@@ -655,7 +657,10 @@
       else if (state.wallColor && !sc.wallMask && !sc.wallFailed) {
         window.WM_loadWall(sc).then(requestRender).catch((e) => { sc.wallFailed = true; toast(e.message); });
       }
-      window.WM_drawScene(sc, g, front ? 'front' : 'back', state.wallColor);
+      if (wantsSideView() && !sc.angled && !sc.angledFailed) {
+        window.WM_loadAngled(sc).then(requestRender).catch((e) => { sc.angledFailed = true; toast(e.message); });
+      }
+      window.WM_drawScene(sc, g, front ? 'front' : 'back', state.wallColor, !!model() && isAngled());
       return;
     }
     const L = sceneLayers(scene(), scale, state.wallColor);
@@ -684,9 +689,21 @@
   /* angled view: the wall is turned away to the right (a perspective transform) */
   const ANG = { k: 1.12, r: 0.68, cy: H * 0.42 };
   const angB = () => (1 / ANG.r - 1) / W;
-  const isAngled = () => state.view === 'angled' && !state.camera && !isTall();
-  function fwd(x, y) { const den = 1 + angB() * x; return { x: ANG.k * x / den, y: ANG.cy + (y - ANG.cy) / den }; }
-  function inv(X, Y) { const b = angB(); const x = X / (ANG.k - b * X); return { x, y: ANG.cy + (Y - ANG.cy) * (1 + b * x) }; }
+  // 3D rooms have a real picture from the side instead, in tall rooms too. Until it has loaded they stay straight.
+  const model = () => (!state.interiorId && !state.camera && scene().quad ? scene() : null);
+  const wantsSideView = () => state.view === 'angled' && !!model();
+  const isAngled = () => state.view === 'angled' && !state.camera && (model() ? !!model().angled : !isTall());
+  function sideMap(sc) {
+    if (!sc.toSide) {
+      const x0 = sc.tall ? 400 : 0, x1 = W - x0, flat = [[x0, 0], [x1, 0], [x1, H], [x0, H]];
+      sc.toSide = window.WM_homography(flat, sc.quad);
+      sc.fromSide = window.WM_homography(sc.quad, flat);
+    }
+    return sc;
+  }
+  function through(h, x, y) { const p = window.WM_applyHomography(h, x, y); return { x: p[0], y: p[1] }; }
+  function fwd(x, y) { if (model()) return through(sideMap(model()).toSide, x, y); const den = 1 + angB() * x; return { x: ANG.k * x / den, y: ANG.cy + (y - ANG.cy) / den }; }
+  function inv(X, Y) { if (model()) return through(sideMap(model()).fromSide, X, Y); const b = angB(); const x = X / (ANG.k - b * X); return { x, y: ANG.cy + (Y - ANG.cy) * (1 + b * x) }; }
   function warpInfo() {
     const it = interior();
     if (it) return { fy: H, wall: '#bdb8b0', floor: '#7d776e' };
@@ -735,12 +752,55 @@
     return dst;
   }
 
+  // 3D rooms seen from the side: the side picture, then the art laid onto its wall, then the furniture in front.
+  function composeSide(bufs, scale, forExport) {
+    const [flat, dst] = bufs;
+    const w = Math.round(W * scale), h = Math.round(H * scale);
+    for (const c of bufs) if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const g = dst.getContext('2d'), f = flat.getContext('2d');
+    const layer = (draw) => {
+      f.setTransform(scale, 0, 0, scale, 0, 0);
+      f.clearRect(0, 0, W, H);
+      renderScale = scale;
+      draw(f);
+      renderScale = 1;
+    };
+    // The camera is level, so upright lines stay upright and every column of pixels comes from one column of the wall.
+    const lay = (pieces) => {
+      if (!pieces.length) return;
+      const r = pieces.map((p) => { const d = pieceDims(p); return { p, r: Math.hypot(d.ow, d.oh) / 2 + 60 }; });
+      const x0 = Math.max(0, Math.min(...r.map((o) => o.p.x - o.r))), x1 = Math.min(W, Math.max(...r.map((o) => o.p.x + o.r)));
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      const a = Math.max(0, Math.floor(fwd(x0, 0).x * scale)), b = Math.min(w, Math.ceil(fwd(x1, 0).x * scale));
+      for (let X = a; X < b; X++) {
+        const s0 = inv(X / scale, 0).x * scale, s1 = inv((X + 1) / scale, 0).x * scale;
+        if (s0 < 0 || s1 > w) continue;
+        const mid = (s0 + s1) / 2 / scale, top = fwd(mid, 0).y * scale, bot = fwd(mid, H).y * scale;
+        g.drawImage(flat, s0, 0, s1 - s0, h, X, top, 1, bot - top);
+      }
+    };
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    drawBackground(g, scale, false);
+    const q = scene().quad, from = q[2][1] - q[1][1] > q[3][1] - q[0][1] ? 'right' : 'left'; // the taller end of the wall is the nearer one
+    layer((c) => state.pieces.forEach((p) => drawPiece(c, p, null, from, roomLight())));
+    lay(state.pieces);
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    drawBackground(g, scale, true);
+    const s = selected();
+    if (s && !forExport) { layer((c) => drawSelection(c, s)); lay([s]); }
+    return dst;
+  }
+
   const flatMain = document.createElement('canvas');
   const warpMain = document.createElement('canvas');
   function renderInto(out, scale, forExport, vk, bufs) {
     const v = VIEWS[vk];
-    const flat = composeFlat(bufs[0], scale, forExport);
-    const src = isAngled() ? warp(flat, bufs[1], scale) : flat;
+    let src;
+    if (isAngled() && model()) src = composeSide(bufs, scale, forExport);
+    else {
+      const flat = composeFlat(bufs[0], scale, forExport);
+      src = isAngled() ? warp(flat, bufs[1], scale) : flat;
+    }
     const ow = Math.round(v.w * scale), oh = Math.round(v.h * scale);
     if (out.width !== ow || out.height !== oh) { out.width = ow; out.height = oh; }
     const g = out.getContext('2d');
@@ -1309,7 +1369,7 @@
     document.querySelector('#interiorSubtabs [data-sub=colors]').hidden = !canColor;
     document.querySelectorAll('#interiorSubtabs button').forEach((b) => b.classList.toggle('on', b.dataset.sub === state.interiorSub));
     document.querySelectorAll('[data-subpanel]').forEach((p) => { p.hidden = p.dataset.subpanel !== state.interiorSub; });
-    document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === (isTall() ? 'straight' : state.view)));
+    document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === (isTall() && !model() ? 'straight' : state.view)));
     renderWallColors();
     updateWallWidthUI();
   }
@@ -1322,7 +1382,7 @@
   }));
   document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
     if (state.camera) { toast('Exit the camera view first.'); return; }
-    if (isTall() && b.dataset.view === 'angled') { toast('The angled view works on the wide rooms.'); return; }
+    if (isTall() && !model() && b.dataset.view === 'angled') { toast('The angled view works on the 3D rooms and the wide rooms.'); return; }
     state.view = b.dataset.view;
     markDirty();
     renderInteriors();
@@ -1405,15 +1465,15 @@
     } catch (err) { toast(err.message); }
   });
 
-  // Photo room wall sizes are estimates, so they always say "about".
+  // Photo room wall sizes are estimates, so they say "about". 3D rooms are built to size.
   function wallDims(sc) {
     const n = (cm) => (state.unit === 'cm' ? Math.round(cm) : round1(cm / CM_PER_IN / 12));
-    return `≈ ${n(sc.wallCm[0])} x ${n(sc.wallCm[1])} ${state.unit === 'cm' ? 'cm' : 'ft'}`;
+    return `${sc.quad ? '' : '≈ '}${n(sc.wallCm[0])} x ${n(sc.wallCm[1])} ${state.unit === 'cm' ? 'cm' : 'ft'}`;
   }
   function updateWallWidthUI() {
     const sc = scene(), photo = !state.interiorId && !state.camera && sc.photo;
     $('roomDims').hidden = !photo;
-    if (photo) $('roomDims').textContent = `${sc.name}: the wall you can see is ${wallDims(sc)} (width x height). ${sc.sizeNote} Picture: ${sc.credit}.`;
+    if (photo) $('roomDims').textContent = `${sc.name}: the wall you can see is ${wallDims(sc)} (width x height). ${sc.sizeNote}${sc.credit ? ` Picture: ${sc.credit}.` : ''}`;
     const seen = state.wallWidthCm * (isTall() ? 0.5 : 1);
     $('wallWidth').value = state.wallWidthCm;
     $('wallWidthVal').textContent = state.unit === 'cm'
@@ -2112,6 +2172,7 @@
     if (!state.interiorId && !state.camera) {
       await window.WM_loadPhoto(scene());
       if (state.wallColor) await window.WM_loadWall(scene());
+      if (wantsSideView()) await window.WM_loadAngled(scene());
     }
     return new Promise((res, rej) => {
       const c = renderExport(expShape, EXPORT_SCALE);

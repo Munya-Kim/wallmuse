@@ -473,7 +473,9 @@
   /* Photo rooms come from rooms/rooms.js (loaded before this file).
    * Each picture is a data URL in its own rooms/<id>.js file, loaded the first time it is needed.
    * That keeps export working when index.html is opened straight from a folder.
-   * front = outlines (in 1600 x 1000 coordinates) of things that stand in front of the artwork. */
+   * front = outlines (in 1600 x 1000 coordinates) of things that stand in front of the artwork.
+   * WallMuse's own 3D rooms come from rooms/rooms3d.js. Their files also hold an exact wall cut-out and light map,
+   * and they have a second picture taken from the side. quad = where the corners of the straight picture are in it. */
   const PHOTO_ROOMS = window.WM_PHOTO_ROOMS || [];
   const loading = new Map();
   window.WM_PHOTO_DATA = window.WM_PHOTO_DATA || {};
@@ -486,6 +488,26 @@
       document.head.append(s);
     });
   }
+  function loadImage(src) {
+    return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src || ''; });
+  }
+  // The picture, wall cut-out and light of a 3D room, from one file.
+  async function loadModel(id) {
+    await loadScript(`rooms/${id}.js`);
+    const d = window.WM_MODEL_DATA[id];
+    const [img, wallMask, map] = await Promise.all([loadImage(d.img), loadImage(d.wall), d.light && loadImage(d.light.map)]);
+    delete window.WM_MODEL_DATA[id];
+    return { id, img, wallMask, light: map && Object.assign({}, d.light, { map }) };
+  }
+  // The side view of a 3D room is only fetched when someone asks for it.
+  window.WM_loadAngled = async function (sc) {
+    if (!sc.quad || sc.angled) return;
+    sc.angledLoading = sc.angledLoading || loadModel(`${sc.id}-angled`);
+    try { sc.angled = await sc.angledLoading; } catch (e) {
+      sc.angledLoading = null;
+      throw new Error('Could not load the angled view. Check your connection and try again.');
+    }
+  };
   // How light falls on each room's wall (rooms/light.js). A room still works without it, just less lifelike.
   let lightFile = null;
   async function loadLight(sc) {
@@ -502,6 +524,14 @@
   window.WM_loadPhoto = function (sc) {
     if (!sc.photo || sc.img) return Promise.resolve(sc);
     if (loading.has(sc.id)) return loading.get(sc.id);
+    if (sc.quad) {
+      const m = loadModel(sc.id).then((d) => Object.assign(sc, d)).catch(() => {
+        loading.delete(sc.id);
+        throw new Error(`Could not load ${sc.name}. Check your connection and try again.`);
+      });
+      loading.set(sc.id, m);
+      return m;
+    }
     const lit = loadLight(sc);
     const p = new Promise((res, rej) => {
       const fail = () => { loading.delete(sc.id); rej(new Error(`Could not load the ${sc.name} photo. Check your connection and try again.`)); };
@@ -526,6 +556,7 @@
   window.WM_loadWall = async function (sc) {
     if (!sc.photo || sc.wallMask) return;
     await window.WM_loadPhoto(sc);
+    if (sc.wallMask) return; // 3D rooms bring their own cut-out
     wallsFile = wallsFile || loadScript('rooms/walls.js');
     try {
       await wallsFile;
@@ -540,22 +571,23 @@
   };
   const paint = { key: '', out: null }; // the last repainted room
   const base = { id: '', px: null, mask: null };
-  function paintedRoom(sc, color) {
-    const key = sc.id + color;
+  // pic = the room itself, or its side view
+  function paintedRoom(sc, color, pic) {
+    const key = pic.id + color;
     if (paint.key === key) return paint.out;
     const w = sc.tall ? 1600 : 2400, h = sc.tall ? 2000 : 1500;
     if (!paint.out) paint.out = document.createElement('canvas');
     const c = paint.out;
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     const g = c.getContext('2d', { willReadFrequently: true });
-    if (base.id !== sc.id) {
-      g.drawImage(sc.wallMask, 0, 0, w, h);
+    if (base.id !== pic.id) {
+      g.drawImage(pic.wallMask, 0, 0, w, h);
       const m = g.getImageData(0, 0, w, h).data;
       base.mask = new Uint8Array(w * h);
       for (let i = 0; i < base.mask.length; i++) base.mask[i] = m[i * 4];
-      g.drawImage(sc.img, 0, 0, w, h);
+      g.drawImage(pic.img, 0, 0, w, h);
       base.px = g.getImageData(0, 0, w, h).data;
-      base.id = sc.id;
+      base.id = pic.id;
     }
     const out = g.createImageData(w, h), o = out.data, px = base.px, mask = base.mask;
     const k = hexRgb(color).map((v, i) => v / 255 * sc.light.gain[i]);
@@ -571,14 +603,37 @@
     paint.key = key;
     return c;
   }
-  function drawPhoto(sc, g, layer, color) {
+  // Everything in a 3D room that is not wall, on a see-through background, so art can hang behind it.
+  const cut = { key: '', out: null };
+  function furniture(pic, src, key) {
+    if (cut.key === key) return cut.out;
+    const w = pic.img.width, h = pic.img.height;
+    const m = document.createElement('canvas');
+    m.width = pic.wallMask.width; m.height = pic.wallMask.height;
+    const mg = m.getContext('2d');
+    mg.drawImage(pic.wallMask, 0, 0);
+    const d = mg.getImageData(0, 0, m.width, m.height), px = d.data;
+    for (let i = 0; i < px.length; i += 4) px[i + 3] = 255 - px[i];
+    mg.putImageData(d, 0, 0);
+    if (!cut.out) cut.out = document.createElement('canvas');
+    cut.out.width = w; cut.out.height = h;
+    const g = cut.out.getContext('2d');
+    g.drawImage(m, 0, 0, w, h);
+    g.globalCompositeOperation = 'source-in';
+    g.drawImage(src, 0, 0, w, h);
+    cut.key = key;
+    return cut.out;
+  }
+  function drawPhoto(sc, g, layer, color, angled) {
     const x = sc.tall ? 400 : 0, w = sc.tall ? 800 : W;
     if (!sc.img) {
       if (layer === 'back') { g.fillStyle = sc.wall[0]; g.fillRect(0, 0, W, H); } // shown while the photo loads
       return;
     }
-    const pic = color && sc.wallMask ? paintedRoom(sc, color) : sc.img;
+    const view = angled ? sc.angled : sc;
+    const pic = color && view.wallMask ? paintedRoom(sc, color, view) : view.img;
     if (layer === 'back') { g.drawImage(pic, x, 0, w, H); return; }
+    if (sc.quad) { g.drawImage(furniture(view, pic, view.id + color), x, 0, w, H); return; }
     if (!sc.front) return;
     g.save();
     g.beginPath();
@@ -590,8 +645,8 @@
 
   window.WM_SCENES = PHOTO_ROOMS.concat(SCENES);
   window.WM_shade = shade;
-  window.WM_drawScene = function (scene, g, layer, wallColor) {
-    if (scene.photo) { drawPhoto(scene, g, layer, wallColor); return; }
+  window.WM_drawScene = function (scene, g, layer, wallColor, angled) {
+    if (scene.photo) { drawPhoto(scene, g, layer, wallColor, angled); return; }
     wallOverride = wallColor || null;
     try { scene[layer](g); } finally { wallOverride = null; }
   };

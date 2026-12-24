@@ -68,6 +68,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         return Number(document.getElementById('wallWidth').value) === r.wallWidthCm && document.getElementById('roomDims').textContent.includes(`${r.wallCm[0]} x ${r.wallCm[1]} cm`);
       }, photoRooms[i]))) errs.push(`${tag} check failed: ${photoRooms[i]} sets its wall size`);
       if (!(await p.evaluate(() => { const c = document.getElementById('canvas'); return c.width >= c.clientWidth * devicePixelRatio * 0.98; }))) errs.push(`${tag} check failed: ${photoRooms[i]} is drawn as sharp as the screen`);
+      if (await p.evaluate((id) => !!window.WM_SCENES.find((r) => r.id === id).quad, photoRooms[i])) {
+        const before = await p.evaluate(() => document.getElementById('canvas').toDataURL());
+        await p.evaluate(() => document.querySelector('[data-view=angled]').click());
+        const side = await p.waitForFunction((id) => !!window.WM_SCENES.find((r) => r.id === id).angled, { timeout: 8000 }, photoRooms[i]).catch(() => null);
+        await sleep(300);
+        if (!side || before === await p.evaluate(() => document.getElementById('canvas').toDataURL())) errs.push(`${tag} check failed: ${photoRooms[i]} shows its side view`);
+        if (tag === 'iphone') await p.screenshot({ path: `${out}/${tag}-6-${photoRooms[i]}-angled.png` });
+        await p.evaluate(() => document.querySelector('[data-view=straight]').click()); await sleep(100);
+      }
       if (!(await p.evaluate((id) => !!window.WM_SCENES.find((r) => r.id === id).light, photoRooms[i]))) errs.push(`${tag} check failed: ${photoRooms[i]} has its light map`);
       if (tag === 'iphone') await p.screenshot({ path: `${out}/${tag}-6-${photoRooms[i]}.png` });
     }

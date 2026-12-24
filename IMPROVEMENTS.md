@@ -16,7 +16,6 @@ When an item ships, tick it and add the date. Batsi can reorder, add or delete l
 - [ ] Artwork details: artist name, title, medium, year and price fields, plus optional caption label beside the piece in exports
 - [ ] Optional signature or watermark text on exported images
 - [ ] Lighting control for rooms: brightness and warm/cool tone
-- [ ] Three more hand-drawn rooms: kitchen, kids room, staircase wall
 - [ ] "Export every room" contact sheet: the current wall shown in all rooms in one image
 - [ ] Own room photos: straighten a photo taken at an angle by dragging four wall corners
 - [ ] Double mat and coloured float backing options in Frames

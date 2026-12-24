@@ -43,7 +43,7 @@
     ['#aebfcb', 'Mist blue'], ['#e3c9bd', 'Blush'], ['#c98a6a', 'Terracotta'], ['#3a5a4d', 'Forest'], ['#2e3a4f', 'Navy'],
     ['#4a4a4c', 'Charcoal'],
   ];
-  const INTERIOR_FILTERS = [['all', 'All'], ['recommended', 'Recommended'], ['mine', 'My interiors'], ['favorites', 'Favorites']];
+  const INTERIOR_FILTERS = [['all', 'All'], ['mine', 'My interiors'], ['favorites', 'Favorites']];
   const RATIOS = [['Free', 0], ['1:1', 1], ['4:5', 4 / 5], ['5:4', 5 / 4], ['3:4', 3 / 4], ['4:3', 4 / 3], ['2:3', 2 / 3], ['3:2', 3 / 2], ['16:9', 16 / 9]];
   // Layouts are columns of [width, height] spots in cm, placed left to right.
   const LAYOUTS = [
@@ -202,7 +202,8 @@
     };
   }
   function applySnapshot(s) {
-    const known = SCENES.some((x) => x.id === s.sceneId);
+    // retired drawn rooms stay only in projects that were saved with one
+    const known = SCENES.some((x) => x.id === s.sceneId && (!x.retired || s.projectId));
     state.sceneId = known ? s.sceneId : SCENES[0].id;
     state.interiorId = s.interiorId && interiors.some((i) => i.id === s.interiorId) ? s.interiorId : null;
     state.wallColor = s.wallColor || null;
@@ -1195,12 +1196,11 @@
     }
     const items = [];
     if (f !== 'mine') SCENES.forEach((sc) => {
-      if (f === 'recommended' && !sc.recommended) return;
+      if (sc.retired) return;
       if (f === 'favorites' && !favorites.has(sc.id)) return;
       items.push({ kind: 'scene', sc });
     });
     interiors.forEach((it) => {
-      if (f === 'recommended') return;
       if (f === 'favorites' && !favorites.has(it.id)) return;
       items.push({ kind: 'mine', it });
     });
@@ -1213,17 +1213,11 @@
       c.width = item.kind === 'scene' && item.sc.tall ? 240 : 420; c.height = item.kind === 'scene' && item.sc.tall ? 300 : 262;
       const g = c.getContext('2d');
       if (item.kind === 'scene') {
-        if (item.sc.photo) {
-          const t = new Image();
-          t.onload = () => g.drawImage(t, 0, 0, c.width, c.height);
-          t.src = item.sc.thumb;
-        } else {
-          const L = sceneLayers(item.sc, 0.2625, on ? state.wallColor : null);
-          g.drawImage(L.back, 0, 0, c.width, c.height);
-          g.drawImage(L.front, 0, 0, c.width, c.height);
-        }
+        const t = new Image();
+        t.onload = () => g.drawImage(t, 0, 0, c.width, c.height);
+        t.src = item.sc.thumb;
         card.append(c, el('span', 'label', item.sc.name), heartBtn(item.sc.id));
-        if (item.sc.photo) card.append(el('span', 'dims', wallDims(item.sc)));
+        card.append(el('span', 'dims', wallDims(item.sc)));
         card.addEventListener('click', () => selectScene(item.sc.id));
       } else {
         const img = item.it.img;
@@ -1245,6 +1239,10 @@
       }
       box.append(card);
     });
+    // wall colours only work on the retired drawn rooms, so the tab shows only while a saved project uses one
+    const canColor = !state.interiorId && !scene().photo;
+    if (!canColor && state.interiorSub === 'colors') state.interiorSub = 'views';
+    document.querySelector('#interiorSubtabs [data-sub=colors]').hidden = !canColor;
     document.querySelectorAll('#interiorSubtabs button').forEach((b) => b.classList.toggle('on', b.dataset.sub === state.interiorSub));
     document.querySelectorAll('[data-subpanel]').forEach((p) => { p.hidden = p.dataset.subpanel !== state.interiorSub; });
     document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === (isTall() ? 'straight' : state.view)));

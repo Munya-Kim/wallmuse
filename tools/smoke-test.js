@@ -55,6 +55,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.screenshot({ path: `${out}/${tag}-5-reselected.png` });
     await p.click('[data-tab=interiors]'); await sleep(250);
     await p.click('[data-sub=scale]');
+    await check('only photo rooms are offered', () => document.querySelectorAll('.int-card:not(.add)').length === window.WM_PHOTO_ROOMS.length && [...document.querySelectorAll('.int-card:not(.add)')].every((c) => c.querySelector('.dims')));
     const photoRooms = await p.evaluate(() => window.WM_PHOTO_ROOMS.map((r) => r.id));
     for (let i = 0; i < photoRooms.length; i++) {
       await p.evaluate((n) => [...document.querySelectorAll('.int-card')].filter((c) => c.querySelector('.dims'))[n].click(), i);

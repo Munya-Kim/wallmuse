@@ -12,6 +12,7 @@ Your artworks, room photos and projects are stored on that device only.
 ## How to use it
 - **+ button**: add a photo of your artwork, crop it, then type its real size.
 - **Artwork**: your library of artworks with their sizes. Tap a + spot on the wall, then tap an artwork to hang it there. Tap ⋮ to rename, resize, crop or delete. Select a piece on the wall and its size, tilt and other controls come into view; tap the Artwork tab again to go back to the library.
+- **Room light**: in the built-in rooms your art takes on the light of the wall behind it (sun patches, dim corners, warm lamps), and its shadow falls the same way as the room's own shadows. Turn it off for a piece with the Room light switch to see its exact colours.
 - **Interiors**: pick a room (All, My interiors, Favorites). "≈ ... cm" is the estimated size of the wall in the picture. Tap the heart to favourite. Add your own room photo. Under it:
   - **Views**: Straight or Angled.
   - **Colors**: repaint the wall. Only shown for older projects saved with a drawn room.
@@ -26,4 +27,5 @@ Your artworks, room photos and projects are stored on that device only.
 - `index.html`, `styles.css`, `app.js`: the app
 - `scenes.js`: the code that shows photo rooms, plus the old drawn rooms, which are no longer offered and only kept for projects saved with one
 - `rooms/`: the photo rooms. `rooms.js` lists each one with its wall size, what that size was worked out from, and the photo credit. Pictures are from Unsplash and Pexels under their free licences
+- `rooms/light.js`: how light falls on the wall of each room. Made by `tools/make-light.py`; run it again after adding a room
 - `manifest.json`, `icon-180.png`, `icon-512.png`: home screen icon

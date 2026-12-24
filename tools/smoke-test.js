@@ -67,6 +67,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         return Number(document.getElementById('wallWidth').value) === r.wallWidthCm && document.getElementById('roomDims').textContent.includes(`${r.wallCm[0]} x ${r.wallCm[1]} cm`);
       }, photoRooms[i]))) errs.push(`${tag} check failed: ${photoRooms[i]} sets its wall size`);
       if (!(await p.evaluate(() => { const c = document.getElementById('canvas'); return c.width >= c.clientWidth * devicePixelRatio * 0.98; }))) errs.push(`${tag} check failed: ${photoRooms[i]} is drawn as sharp as the screen`);
+      if (!(await p.evaluate((id) => !!window.WM_SCENES.find((r) => r.id === id).light, photoRooms[i]))) errs.push(`${tag} check failed: ${photoRooms[i]} has its light map`);
       if (tag === 'iphone') await p.screenshot({ path: `${out}/${tag}-6-${photoRooms[i]}.png` });
     }
     await check('a photo room can be exported', () => { try { document.getElementById('canvas').toDataURL(); return true; } catch (e) { return false; } });

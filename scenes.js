@@ -477,9 +477,32 @@
   const PHOTO_ROOMS = window.WM_PHOTO_ROOMS || [];
   const loading = new Map();
   window.WM_PHOTO_DATA = window.WM_PHOTO_DATA || {};
+  function loadScript(src) {
+    return new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = res;
+      s.onerror = () => { s.remove(); rej(new Error(`Could not load ${src}`)); };
+      document.head.append(s);
+    });
+  }
+  // How light falls on each room's wall (rooms/light.js). A room still works without it, just less lifelike.
+  let lightFile = null;
+  async function loadLight(sc) {
+    lightFile = lightFile || loadScript('rooms/light.js');
+    try {
+      await lightFile;
+      const L = window.WM_ROOM_LIGHT[sc.id];
+      if (!L) return;
+      const map = new Image();
+      await new Promise((res, rej) => { map.onload = res; map.onerror = rej; map.src = L.map; });
+      sc.light = { map, shadow: L.shadow };
+    } catch (e) { lightFile = null; }
+  }
   window.WM_loadPhoto = function (sc) {
     if (!sc.photo || sc.img) return Promise.resolve(sc);
     if (loading.has(sc.id)) return loading.get(sc.id);
+    const lit = loadLight(sc);
     const p = new Promise((res, rej) => {
       const fail = () => { loading.delete(sc.id); rej(new Error(`Could not load the ${sc.name} photo. Check your connection and try again.`)); };
       const s = document.createElement('script');
@@ -487,7 +510,7 @@
       s.onerror = fail;
       s.onload = () => {
         const img = new Image();
-        img.onload = () => { sc.img = img; delete window.WM_PHOTO_DATA[sc.id]; res(sc); };
+        img.onload = async () => { await lit; sc.img = img; delete window.WM_PHOTO_DATA[sc.id]; res(sc); };
         img.onerror = fail;
         img.src = window.WM_PHOTO_DATA[sc.id] || '';
       };

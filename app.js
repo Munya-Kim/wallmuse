@@ -105,6 +105,7 @@
   const scene = () => SCENES.find((s) => s.id === state.sceneId) || SCENES[0];
   // tall rooms fill the middle 800 of the 1600 units, so half of the full width is in view
   const isTall = () => !state.interiorId && !state.camera && !!scene().tall;
+  const roomLight = () => (!state.interiorId && !state.camera && scene().light) || null;
   const interior = () => interiors.find((i) => i.id === state.interiorId) || null;
   const selected = () => state.pieces.find((p) => p.id === state.selectedId) || null;
   const artById = (id) => library.find((a) => a.id === id) || null;
@@ -197,7 +198,7 @@
       layoutId: state.layoutId, layoutMoved: state.layoutMoved, gapCm: state.gapCm,
       pieces: state.pieces.map((p) => ({
         id: p.id, artId: p.artId || null, wCm: p.wCm, hCm: p.hCm, x: p.x, y: p.y, frame: p.frame, frameCm: p.frameCm,
-        matCm: p.matCm, matColor: p.matColor, sideColor: p.sideColor, tilt: p.tilt, shadow: p.shadow,
+        matCm: p.matCm, matColor: p.matColor, sideColor: p.sideColor, tilt: p.tilt, shadow: p.shadow, light: p.light,
       })),
     };
   }
@@ -331,11 +332,11 @@
   function makePiece(opts) {
     return Object.assign({
       id: newId('p'), artId: null, wCm: 35, hCm: 35, x: artX(), y: artY(),
-      frame: 'none', frameCm: 2, matCm: 0, matColor: MAT_COLORS[0], sideColor: 'wrap', tilt: 0, shadow: true,
+      frame: 'none', frameCm: 2, matCm: 0, matColor: MAT_COLORS[0], sideColor: 'wrap', tilt: 0, shadow: true, light: true,
     }, opts || {});
   }
   function styleFrom(p) {
-    return p ? { frame: p.frame, frameCm: p.frameCm, matCm: p.matCm, matColor: p.matColor, sideColor: p.sideColor, shadow: p.shadow } : {};
+    return p ? { frame: p.frame, frameCm: p.frameCm, matCm: p.matCm, matColor: p.matColor, sideColor: p.sideColor, shadow: p.shadow, light: p.light } : {};
   }
 
   function pieceDims(p, k) {
@@ -370,7 +371,7 @@
   }
 
   /* ---------------- drawing ---------------- */
-  function drawFrame(g, f, hw, hh, b, seed) {
+  function drawFrame(g, f, hw, hh, b, seed, fromRight) {
     const ix = hw - b, iy = hh - b;
     const sides = [
       { pts: [[-hw, -hh], [hw, -hh], [ix, -iy], [-ix, -iy]], c0: f.light, c1: f.base, gl: [0, -hh, 0, -iy] },
@@ -378,6 +379,7 @@
       { pts: [[hw, hh], [-hw, hh], [-ix, iy], [ix, iy]], c0: f.base, c1: f.dark, gl: [0, hh, 0, iy] },
       { pts: [[-hw, hh], [-hw, -hh], [-ix, -iy], [-ix, iy]], c0: f.light, c1: f.base, gl: [-hw, 0, -ix, 0] },
     ];
+    if (fromRight) [sides[1].c0, sides[1].c1, sides[3].c0, sides[3].c1] = [sides[3].c0, sides[3].c1, sides[1].c0, sides[1].c1];
     for (const s of sides) {
       g.beginPath();
       g.moveTo(s.pts[0][0], s.pts[0][1]);
@@ -468,15 +470,32 @@
     g.restore();
   }
 
-  function drawPiece(g, p, k, angled) {
+  // light = the room's { map, shadow }, or null for even light (own photos, camera, drawn rooms, thumbnails)
+  function drawPiece(g, p, k, angled, light) {
     const d = pieceDims(p, k);
     const hw = d.ow / 2, hh = d.oh / 2;
     const a = artOf(p);
+    const fromRight = !!light && light.shadow.x < 0;
     g.save();
     g.translate(p.x, p.y);
     g.rotate(p.tilt * Math.PI / 180);
 
-    if (p.shadow) {
+    if (p.shadow && light) {
+      // one soft shadow thrown the way the room's own shadows fall, and a thin dark line where the piece meets the wall
+      const sh = light.shadow, u = d.k * (d.f.depth / 2.5) * renderScale;
+      const cast = (x, y, blur, alpha) => {
+        g.save();
+        g.shadowColor = `rgba(18,12,8,${alpha})`;
+        g.shadowBlur = blur * u;
+        g.shadowOffsetX = x * u;
+        g.shadowOffsetY = y * u;
+        g.fillStyle = '#777';
+        g.fillRect(-hw, -hh, d.ow, d.oh);
+        g.restore();
+      };
+      cast(sh.x, sh.y, sh.blur, sh.a);
+      cast(sh.x * 0.2, sh.y * 0.2, 0.9, sh.a);
+    } else if (p.shadow) {
       const depth = d.f.cat === 'none' ? 1.5 : 1;
       g.save();
       g.shadowColor = 'rgba(0,0,0,0.38)';
@@ -490,7 +509,7 @@
     if (angled) drawSideFace(g, p, d, a);
 
     const colors = d.f.color ? FRAME_COLORS[d.f.color] : null;
-    if (d.border > 0) drawFrame(g, colors, hw, hh, d.border, p.id);
+    if (d.border > 0) drawFrame(g, colors, hw, hh, d.border, p.id, fromRight);
     const ix = hw - d.border, iy = hh - d.border;
 
     if (d.gap > 0) {
@@ -530,9 +549,10 @@
       let gr = g.createLinearGradient(0, -iy, 0, -iy + s);
       gr.addColorStop(0, 'rgba(0,0,0,0.28)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = gr; g.fillRect(-ix, -iy, ix * 2, s);
-      gr = g.createLinearGradient(-ix, 0, -ix + s, 0);
+      const ex = fromRight ? ix : -ix, es = fromRight ? -s : s;
+      gr = g.createLinearGradient(ex, 0, ex + es, 0);
       gr.addColorStop(0, 'rgba(0,0,0,0.22)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = gr; g.fillRect(-ix, -iy, s, iy * 2);
+      g.fillStyle = gr; g.fillRect(ex, -iy, es, iy * 2);
     }
     if (d.f.cat === 'none' && a) {
       const lw = Math.max(1, 0.4 * d.k);
@@ -540,11 +560,24 @@
       g.lineWidth = lw;
       g.strokeRect(-hw + lw / 2, -hh + lw / 2, d.ow - lw, d.oh - lw);
     }
-    const lg = g.createLinearGradient(-hw, -hh, hw, hh);
-    lg.addColorStop(0, 'rgba(255,255,255,0.07)');
-    lg.addColorStop(1, 'rgba(0,0,0,0.07)');
-    g.fillStyle = lg;
-    g.fillRect(-hw, -hh, d.ow, d.oh);
+    if (light && p.light) {
+      // the same light as the wall behind: brighter in the sun, dimmer in the corners, warmer near a lamp
+      const side = angled ? d.f.depth * d.k * 0.45 : 0;
+      g.beginPath();
+      g.rect(-hw - side, -hh, d.ow + side, d.oh);
+      g.clip();
+      g.rotate(-p.tilt * Math.PI / 180);
+      g.translate(-p.x, -p.y);
+      g.globalCompositeOperation = 'multiply';
+      const tall = isTall();
+      g.drawImage(light.map, tall ? 400 : 0, 0, tall ? 800 : W, H);
+    } else {
+      const lg = g.createLinearGradient(-hw, -hh, hw, hh);
+      lg.addColorStop(0, 'rgba(255,255,255,0.07)');
+      lg.addColorStop(1, 'rgba(0,0,0,0.07)');
+      g.fillStyle = lg;
+      g.fillRect(-hw, -hh, d.ow, d.oh);
+    }
     g.restore();
   }
 
@@ -630,7 +663,8 @@
     g.clearRect(0, 0, W, H);
     const angled = isAngled();
     drawBackground(g, scale, false);
-    state.pieces.forEach((p) => drawPiece(g, p, null, angled));
+    const light = roomLight();
+    state.pieces.forEach((p) => drawPiece(g, p, null, angled, light));
     drawBackground(g, scale, true);
     const s = selected();
     if (s && !forExport) drawSelection(g, s);
@@ -987,6 +1021,8 @@
     $('tilt').value = p.tilt;
     $('tiltVal').textContent = `${p.tilt}°`;
     $('shadow').checked = !!p.shadow;
+    $('light').checked = !!p.light;
+    $('lightRow').hidden = !!state.interiorId || state.camera || !scene().photo;
     const i = state.pieces.indexOf(p);
     $('btnForward').disabled = i === state.pieces.length - 1;
     $('btnBackward').disabled = i === 0;
@@ -1026,6 +1062,7 @@
   $('tilt').addEventListener('input', (e) => withSel((p) => { p.tilt = Number(e.target.value); }));
   $('tilt').addEventListener('dblclick', () => withSel((p) => { p.tilt = 0; }));
   $('shadow').addEventListener('change', (e) => withSel((p) => { p.shadow = e.target.checked; }));
+  $('light').addEventListener('change', (e) => withSel((p) => { p.light = e.target.checked; }));
   $('btnCenter').addEventListener('click', () => withSel((p) => { p.x = artX(); state.layoutMoved = true; }));
   $('btnDuplicate').addEventListener('click', () => {
     const p = selected();

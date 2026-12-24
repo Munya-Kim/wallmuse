@@ -590,14 +590,16 @@
       base.id = pic.id;
     }
     const out = g.createImageData(w, h), o = out.data, px = base.px, mask = base.mask;
-    const k = hexRgb(color).map((v, i) => v / 255 * sc.light.gain[i]);
+    // what each brightness of the old wall becomes; power (3D rooms only) keeps sun patches from tinting on a coloured wall
+    const pow = sc.light.power || [1, 1, 1];
+    const to = hexRgb(color).map((v, i) => Float32Array.from({ length: 256 }, (_, n) => v * sc.light.gain[i] * (n / 255) ** pow[i]));
     o.set(px);
     for (let i = 0, j = 0; i < mask.length; i++, j += 4) {
       const a = mask[i] / 255;
       if (!a) continue;
-      o[j] = px[j] * (1 - a + a * k[0]);
-      o[j + 1] = px[j + 1] * (1 - a + a * k[1]);
-      o[j + 2] = px[j + 2] * (1 - a + a * k[2]);
+      o[j] = px[j] * (1 - a) + a * to[0][px[j]];
+      o[j + 1] = px[j + 1] * (1 - a) + a * to[1][px[j + 1]];
+      o[j + 2] = px[j + 2] * (1 - a) + a * to[2][px[j + 2]];
     }
     g.putImageData(out, 0, 0);
     paint.key = key;

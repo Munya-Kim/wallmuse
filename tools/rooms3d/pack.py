@@ -40,11 +40,18 @@ for r in ROOMS:
     small = cv2.resize(img, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32)
     lm = cv2.resize(light, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32)
     bare = cv2.erode(cv2.resize(wall, (w, h), interpolation=cv2.INTER_AREA), np.ones((5, 5))) > 250
-    gain = np.median(lm[bare] / np.maximum(small[bare], 1), 0)[::-1]
+    # white wall = 255 x gain x (this wall / 255) ^ power, fitted per colour channel
+    fit = [np.polyfit(np.log(np.maximum(small[bare][:, c], 2) / 255), np.log(np.maximum(lm[bare][:, c], 2) / 255), 1) for c in (2, 1, 0)]
+    power, gain = [round(float(f[0]), 4) for f in fit], [round(float(np.exp(f[1])), 4) for f in fit]
+    err = max(np.abs(255 * g * (small[bare][:, c] / 255) ** p - lm[bare][:, c]).mean() for c, g, p in zip((2, 1, 0), gain, power))
+    # lift the light on the art a little, so white paper looks white where art hangs by default
+    ay, ax = r['artY'] // 2, (r.get('artX', 800) - x0) // 2
+    lm = np.clip(lm * min(1.25, 228 / np.median(lm[ay - 30:ay + 30, ax - 30:ax + 30], (0, 1)).max()), 0, 255)
+    print(f"{r['id']:24} gain {gain} power {power} average repaint error {err:.1f} of 255")
     # the wall's height above the skirting board, in cm
     per = info['widthCm'] / uw
     seen = info['widthCm'] / info['aspect'] - info['floorCm'] - 9
-    put(r['id'], dict(img=jpg(img), wall=png(wall), light=dict(shadow=r['shadow'], gain=[round(float(g), 4) for g in gain], map=jpg(lm.astype(np.uint8), 92))))
+    put(r['id'], dict(img=jpg(img), wall=png(wall), light=dict(shadow=r['shadow'], gain=gain, power=power, map=jpg(lm.astype(np.uint8), 92))))
     put(r['id'] + '-angled', dict(img=jpg(ang), wall=png(awall)))
     tw = cv2.resize(img, (240, 300) if tall else (420, 262), interpolation=cv2.INTER_AREA)
     px, floor = small[bare], small[-12:, :].mean((0, 1))

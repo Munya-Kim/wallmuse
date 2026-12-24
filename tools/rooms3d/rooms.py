@@ -48,7 +48,7 @@ def linen_sofa():
     # paper floor lamp
     lx, ly = -1.72, -.42; blk = simple('blk', '#1d1b19', .4, .6)
     cyl('lb', .14, .02, (lx, ly, 0), blk); cyl('lp', .008, 1.35, (lx, ly, .02), blk, .001)
-    lathe('paper', smooth_prof([(.02, 0), (.13, .04), (.19, .14), (.19, .24), (.13, .34), (.02, .38)]), (lx, ly, 1.3), translucent('paperm', '#fbf3e3', .6, False)); point((lx, ly, 1.49), 7, r=.05)
+    lathe('paper', [(max(.02, .195*math.sin(math.pi*i/48)), .19-.18*math.cos(math.pi*i/48)) for i in range(49)], (lx, ly, 1.3), translucent('paperm', '#fbf3e3', .6, False)); point((lx, ly, 1.49), 7, r=.05)
     sun((.7, 0, .9), (-3.13, -2.05, 2.25), 6.5, .7); world((.82, .9, 1), .75)
     area((.6, -5.3, 2.5), (0, 0, 1.0), 3.4, 75, (1, .96, .9), 2)
     return dict(aspect=1.6, straight=dict(cx=0, z0=-.52, width=4.4, dist=4.6, eye=1.25), angled=dict(loc=(-2.2, -4.2, 1.3), target=(-.02, -.4), lens=31, shift_y=-.035))

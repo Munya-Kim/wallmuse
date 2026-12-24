@@ -1901,27 +1901,23 @@
   $('btnNew').addEventListener('click', newProject);
 
   /* ---------------- export ---------------- */
-  const exp = { shape: 'wide', scale: 2, format: 'jpeg' };
-  function segment(id, key, parse) {
-    document.querySelectorAll(`#${id} button`).forEach((b) => {
-      b.addEventListener('click', () => {
-        exp[key] = parse(b.dataset.v);
-        document.querySelectorAll(`#${id} button`).forEach((x) => x.classList.toggle('on', x === b));
-        prepareExport();
-      });
-    });
+  const EXPORT_SCALE = 2; // always the sharpest size, as JPG
+  let expShape = 'wide';
+  function pickShape(shape) {
+    expShape = shape;
+    document.querySelectorAll('#expShape button').forEach((x) => x.classList.toggle('on', x.dataset.v === shape));
   }
-  segment('expShape', 'shape', (v) => v);
-  segment('expSize', 'scale', Number);
-  segment('expFormat', 'format', (v) => v);
+  document.querySelectorAll('#expShape button').forEach((b) => {
+    b.addEventListener('click', () => { pickShape(b.dataset.v); prepareExport(); });
+  });
   async function exportBlob() {
     if (!state.interiorId && !state.camera) await window.WM_loadPhoto(scene());
     return new Promise((res, rej) => {
-      const c = renderExport(exp.shape, exp.scale);
-      c.toBlob((b) => (b ? res(b) : rej(new Error('Could not make the picture.'))), exp.format === 'png' ? 'image/png' : 'image/jpeg', 0.93);
+      const c = renderExport(expShape, EXPORT_SCALE);
+      c.toBlob((b) => (b ? res(b) : rej(new Error('Could not make the picture.'))), 'image/jpeg', 0.93);
     });
   }
-  const fileName = () => (state.projectName.trim() || 'wallmuse-mockup').replace(/[\\/:*?"<>|]+/g, '-') + (exp.format === 'png' ? '.png' : '.jpg');
+  const fileName = () => (state.projectName.trim() || 'wallmuse-mockup').replace(/[\\/:*?"<>|]+/g, '-') + '.jpg';
   // The picture is made before any button is tapped: Safari only opens the share sheet
   // straight after a tap, so there is no time to draw it then.
   let expFile = null, expUrl = '', expRun = 0;
@@ -1961,9 +1957,8 @@
   }
   $('btnExport').addEventListener('click', () => {
     if (!state.pieces.some((p) => p.artId)) { toast('Hang an artwork on the wall first.'); return; }
-    exp.shape = viewKey;
-    document.querySelectorAll('#expShape button').forEach((x) => { x.hidden = isTall() && x.dataset.v !== 'portrait'; });
-    document.querySelectorAll('#expShape button').forEach((x) => x.classList.toggle('on', x.dataset.v === exp.shape));
+    $('expShapeRow').hidden = isTall(); // tall rooms only come out as Portrait
+    pickShape(viewKey);
     $('toast').classList.remove('show'); // a leftover hint would cover the picture
     $('exportModal').hidden = false;
     prepareExport();

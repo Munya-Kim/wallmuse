@@ -105,6 +105,7 @@
   const scene = () => SCENES.find((s) => s.id === state.sceneId) || SCENES[0];
   // tall rooms fill the middle 800 of the 1600 units, so half of the full width is in view
   const isTall = () => !state.interiorId && !state.camera && !!scene().tall;
+  const roomLight = () => (!state.interiorId && !state.camera && scene().light) || null;
   const interior = () => interiors.find((i) => i.id === state.interiorId) || null;
   const selected = () => state.pieces.find((p) => p.id === state.selectedId) || null;
   const artById = (id) => library.find((a) => a.id === id) || null;
@@ -184,7 +185,7 @@
     put(store, v) { return this.run(store, 'readwrite', (s) => s.put(v)); },
     del(store, id) { return this.run(store, 'readwrite', (s) => s.delete(id)); },
   };
-  const artRecord = (a) => ({ id: a.id, name: a.name, src: a.src, rotation: a.rotation, crop: a.crop, widthCm: a.widthCm, created: a.created });
+  const artRecord = (a) => ({ id: a.id, name: a.name, src: a.src, rotation: a.rotation, crop: a.crop, quad: a.quad || null, quadRatio: a.quadRatio || null, widthCm: a.widthCm, created: a.created });
   function persistArt(a) {
     clearTimeout(a._t);
     a._t = setTimeout(() => DB.put('artworks', artRecord(a)).catch(() => {}), 400);
@@ -197,7 +198,7 @@
       layoutId: state.layoutId, layoutMoved: state.layoutMoved, gapCm: state.gapCm,
       pieces: state.pieces.map((p) => ({
         id: p.id, artId: p.artId || null, wCm: p.wCm, hCm: p.hCm, x: p.x, y: p.y, frame: p.frame, frameCm: p.frameCm,
-        matCm: p.matCm, matColor: p.matColor, sideColor: p.sideColor, tilt: p.tilt, shadow: p.shadow,
+        matCm: p.matCm, matColor: p.matColor, sideColor: p.sideColor, tilt: p.tilt, shadow: p.shadow, light: p.light,
       })),
     };
   }
@@ -282,8 +283,14 @@
     g.drawImage(img, -sw / 2, -sh / 2);
     return c;
   }
+  // quad = the artwork's corners in the turned photo (top left, top right, bottom right, bottom left), as fractions.
+  // With one, the photo is straightened before it is cropped. ratio = its real width / height, if the user typed it.
+  function straightCanvas(img, rot, quad, ratio) {
+    const r = rotatedCanvas(img, rot);
+    return quad ? window.WM_flatten(r, quad.map(([x, y]) => [x * r.width, y * r.height]), 2400, ratio) : r;
+  }
   function buildArt(a) {
-    const r = rotatedCanvas(a.img, a.rotation);
+    const r = straightCanvas(a.img, a.rotation, a.quad, a.quadRatio);
     const cx = Math.round(a.crop.x * r.width), cy = Math.round(a.crop.y * r.height);
     const cw = Math.max(1, Math.round(a.crop.w * r.width)), ch = Math.max(1, Math.round(a.crop.h * r.height));
     const c = document.createElement('canvas');
@@ -331,11 +338,11 @@
   function makePiece(opts) {
     return Object.assign({
       id: newId('p'), artId: null, wCm: 35, hCm: 35, x: artX(), y: artY(),
-      frame: 'none', frameCm: 2, matCm: 0, matColor: MAT_COLORS[0], sideColor: 'wrap', tilt: 0, shadow: true,
+      frame: 'none', frameCm: 2, matCm: 0, matColor: MAT_COLORS[0], sideColor: 'wrap', tilt: 0, shadow: true, light: true,
     }, opts || {});
   }
   function styleFrom(p) {
-    return p ? { frame: p.frame, frameCm: p.frameCm, matCm: p.matCm, matColor: p.matColor, sideColor: p.sideColor, shadow: p.shadow } : {};
+    return p ? { frame: p.frame, frameCm: p.frameCm, matCm: p.matCm, matColor: p.matColor, sideColor: p.sideColor, shadow: p.shadow, light: p.light } : {};
   }
 
   function pieceDims(p, k) {
@@ -370,7 +377,7 @@
   }
 
   /* ---------------- drawing ---------------- */
-  function drawFrame(g, f, hw, hh, b, seed) {
+  function drawFrame(g, f, hw, hh, b, seed, fromRight) {
     const ix = hw - b, iy = hh - b;
     const sides = [
       { pts: [[-hw, -hh], [hw, -hh], [ix, -iy], [-ix, -iy]], c0: f.light, c1: f.base, gl: [0, -hh, 0, -iy] },
@@ -378,6 +385,7 @@
       { pts: [[hw, hh], [-hw, hh], [-ix, iy], [ix, iy]], c0: f.base, c1: f.dark, gl: [0, hh, 0, iy] },
       { pts: [[-hw, hh], [-hw, -hh], [-ix, -iy], [-ix, iy]], c0: f.light, c1: f.base, gl: [-hw, 0, -ix, 0] },
     ];
+    if (fromRight) [sides[1].c0, sides[1].c1, sides[3].c0, sides[3].c1] = [sides[3].c0, sides[3].c1, sides[1].c0, sides[1].c1];
     for (const s of sides) {
       g.beginPath();
       g.moveTo(s.pts[0][0], s.pts[0][1]);
@@ -468,15 +476,32 @@
     g.restore();
   }
 
-  function drawPiece(g, p, k, angled) {
+  // light = the room's { map, shadow }, or null for even light (own photos, camera, drawn rooms, thumbnails)
+  function drawPiece(g, p, k, angled, light) {
     const d = pieceDims(p, k);
     const hw = d.ow / 2, hh = d.oh / 2;
     const a = artOf(p);
+    const fromRight = !!light && light.shadow.x < 0;
     g.save();
     g.translate(p.x, p.y);
     g.rotate(p.tilt * Math.PI / 180);
 
-    if (p.shadow) {
+    if (p.shadow && light) {
+      // one soft shadow thrown the way the room's own shadows fall, and a thin dark line where the piece meets the wall
+      const sh = light.shadow, u = d.k * (d.f.depth / 2.5) * renderScale;
+      const cast = (x, y, blur, alpha) => {
+        g.save();
+        g.shadowColor = `rgba(18,12,8,${alpha})`;
+        g.shadowBlur = blur * u;
+        g.shadowOffsetX = x * u;
+        g.shadowOffsetY = y * u;
+        g.fillStyle = '#777';
+        g.fillRect(-hw, -hh, d.ow, d.oh);
+        g.restore();
+      };
+      cast(sh.x, sh.y, sh.blur, sh.a);
+      cast(sh.x * 0.2, sh.y * 0.2, 0.9, sh.a);
+    } else if (p.shadow) {
       const depth = d.f.cat === 'none' ? 1.5 : 1;
       g.save();
       g.shadowColor = 'rgba(0,0,0,0.38)';
@@ -490,7 +515,7 @@
     if (angled) drawSideFace(g, p, d, a);
 
     const colors = d.f.color ? FRAME_COLORS[d.f.color] : null;
-    if (d.border > 0) drawFrame(g, colors, hw, hh, d.border, p.id);
+    if (d.border > 0) drawFrame(g, colors, hw, hh, d.border, p.id, fromRight);
     const ix = hw - d.border, iy = hh - d.border;
 
     if (d.gap > 0) {
@@ -530,9 +555,10 @@
       let gr = g.createLinearGradient(0, -iy, 0, -iy + s);
       gr.addColorStop(0, 'rgba(0,0,0,0.28)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = gr; g.fillRect(-ix, -iy, ix * 2, s);
-      gr = g.createLinearGradient(-ix, 0, -ix + s, 0);
+      const ex = fromRight ? ix : -ix, es = fromRight ? -s : s;
+      gr = g.createLinearGradient(ex, 0, ex + es, 0);
       gr.addColorStop(0, 'rgba(0,0,0,0.22)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = gr; g.fillRect(-ix, -iy, s, iy * 2);
+      g.fillStyle = gr; g.fillRect(ex, -iy, es, iy * 2);
     }
     if (d.f.cat === 'none' && a) {
       const lw = Math.max(1, 0.4 * d.k);
@@ -540,11 +566,24 @@
       g.lineWidth = lw;
       g.strokeRect(-hw + lw / 2, -hh + lw / 2, d.ow - lw, d.oh - lw);
     }
-    const lg = g.createLinearGradient(-hw, -hh, hw, hh);
-    lg.addColorStop(0, 'rgba(255,255,255,0.07)');
-    lg.addColorStop(1, 'rgba(0,0,0,0.07)');
-    g.fillStyle = lg;
-    g.fillRect(-hw, -hh, d.ow, d.oh);
+    if (light && p.light) {
+      // the same light as the wall behind: brighter in the sun, dimmer in the corners, warmer near a lamp
+      const side = angled ? d.f.depth * d.k * 0.45 : 0;
+      g.beginPath();
+      g.rect(-hw - side, -hh, d.ow + side, d.oh);
+      g.clip();
+      g.rotate(-p.tilt * Math.PI / 180);
+      g.translate(-p.x, -p.y);
+      g.globalCompositeOperation = 'multiply';
+      const tall = isTall();
+      g.drawImage(light.map, tall ? 400 : 0, 0, tall ? 800 : W, H);
+    } else {
+      const lg = g.createLinearGradient(-hw, -hh, hw, hh);
+      lg.addColorStop(0, 'rgba(255,255,255,0.07)');
+      lg.addColorStop(1, 'rgba(0,0,0,0.07)');
+      g.fillStyle = lg;
+      g.fillRect(-hw, -hh, d.ow, d.oh);
+    }
     g.restore();
   }
 
@@ -613,7 +652,10 @@
     if (scene().photo) {
       const sc = scene();
       if (!sc.img) window.WM_loadPhoto(sc).then(requestRender).catch((e) => toast(e.message));
-      window.WM_drawScene(sc, g, front ? 'front' : 'back');
+      else if (state.wallColor && !sc.wallMask && !sc.wallFailed) {
+        window.WM_loadWall(sc).then(requestRender).catch((e) => { sc.wallFailed = true; toast(e.message); });
+      }
+      window.WM_drawScene(sc, g, front ? 'front' : 'back', state.wallColor);
       return;
     }
     const L = sceneLayers(scene(), scale, state.wallColor);
@@ -630,7 +672,8 @@
     g.clearRect(0, 0, W, H);
     const angled = isAngled();
     drawBackground(g, scale, false);
-    state.pieces.forEach((p) => drawPiece(g, p, null, angled));
+    const light = roomLight();
+    state.pieces.forEach((p) => drawPiece(g, p, null, angled, light));
     drawBackground(g, scale, true);
     const s = selected();
     if (s && !forExport) drawSelection(g, s);
@@ -648,7 +691,7 @@
     const it = interior();
     if (it) return { fy: H, wall: '#bdb8b0', floor: '#7d776e' };
     const sc = scene();
-    if (sc.photo) return { fy: H, wall: shade(sc.wall[1], -0.1), floor: sc.floor };
+    if (sc.photo) return { fy: H, wall: shade(state.wallColor || sc.wall[1], -0.1), floor: sc.floor };
     const wallC = state.wallColor ? shade(state.wallColor, -0.12) : shade(sc.wall[1], -0.1);
     return { fy: sc.floorY, wall: wallC, floor: sc.floor };
   }
@@ -987,6 +1030,8 @@
     $('tilt').value = p.tilt;
     $('tiltVal').textContent = `${p.tilt}°`;
     $('shadow').checked = !!p.shadow;
+    $('light').checked = !!p.light;
+    $('lightRow').hidden = !!state.interiorId || state.camera || !scene().photo;
     const i = state.pieces.indexOf(p);
     $('btnForward').disabled = i === state.pieces.length - 1;
     $('btnBackward').disabled = i === 0;
@@ -1026,6 +1071,7 @@
   $('tilt').addEventListener('input', (e) => withSel((p) => { p.tilt = Number(e.target.value); }));
   $('tilt').addEventListener('dblclick', () => withSel((p) => { p.tilt = 0; }));
   $('shadow').addEventListener('change', (e) => withSel((p) => { p.shadow = e.target.checked; }));
+  $('light').addEventListener('change', (e) => withSel((p) => { p.light = e.target.checked; }));
   $('btnCenter').addEventListener('click', () => withSel((p) => { p.x = artX(); state.layoutMoved = true; }));
   $('btnDuplicate').addEventListener('click', () => {
     const p = selected();
@@ -1092,7 +1138,7 @@
         if (files.length === 1) {
           const r = await openCrop(img, 0, null);
           if (!r) return;
-          opts = Object.assign(opts, { rotation: r.rotation, crop: r.crop });
+          opts = Object.assign(opts, { rotation: r.rotation, crop: r.crop, quad: r.quad, quadRatio: r.quadRatio });
         }
         const a = await addArtwork(src, img, opts);
         placeArt(a.id);
@@ -1114,6 +1160,9 @@
     $('artName').value = a.name;
     document.querySelectorAll('.unit-label').forEach((x) => { x.textContent = `(${state.unit})`; });
     fillArtModal();
+    $('artSizeHint').textContent = a.quad
+      ? 'Enter the real size of the artwork. The shape was worked out from the corners you placed, so correct the height if it is a little off.'
+      : "Enter the real size of the artwork. Height follows the image's shape.";
     $('artModal').hidden = false;
     if (isNew) setTimeout(() => $('artW').select(), 50);
   }
@@ -1134,15 +1183,30 @@
   }
   $('artName').addEventListener('input', (e) => { modalArt.name = e.target.value.slice(0, 40) || 'Artwork'; persistArt(modalArt); });
   $('artW').addEventListener('input', (e) => { const v = parseFloat(e.target.value); if (v > 0) { modalArt.widthCm = clamp(fromUnit(v), 1, 1000); fillArtModal('w'); artChanged(); } });
-  $('artH').addEventListener('input', (e) => { const v = parseFloat(e.target.value); if (v > 0) { modalArt.widthCm = clamp(fromUnit(v) * modalArt.art.width / modalArt.art.height, 1, 1000); fillArtModal('h'); artChanged(); } });
-  $('artDone').addEventListener('click', () => { $('artModal').hidden = true; refreshAll(); });
+  // A straightened photo's shape is an estimate, so its height can be corrected without changing the width.
+  $('artH').addEventListener('change', (e) => {
+    const a = modalArt, v = parseFloat(e.target.value);
+    if (!a.quad || !(v > 0)) return;
+    const ratio = clamp(a.widthCm / fromUnit(v), 0.1, 10);
+    a.quadRatio = ratio * a.crop.h / a.crop.w;
+    buildArt(a);
+    fillArtModal('h');
+    artChanged();
+  });
+  $('artH').addEventListener('input', (e) => { if (modalArt.quad) return; const v = parseFloat(e.target.value); if (v > 0) { modalArt.widthCm = clamp(fromUnit(v) * modalArt.art.width / modalArt.art.height, 1, 1000); fillArtModal('h'); artChanged(); } });
+  $('artDone').addEventListener('click', () => {
+    clearTimeout(modalArt._t); // save now: the app may be closed straight after
+    DB.put('artworks', artRecord(modalArt)).catch(() => {});
+    $('artModal').hidden = true;
+    refreshAll();
+  });
   $('artCrop').addEventListener('click', async () => {
     const a = modalArt;
     $('artModal').hidden = true;
-    const r = await openCrop(a.img, a.rotation, a.crop);
+    const r = await openCrop(a.img, a.rotation, a.crop, a.quad, a.quadRatio);
     if (r) {
       const oldLong = Math.max(a.widthCm, artH(a));
-      a.rotation = r.rotation; a.crop = r.crop;
+      a.rotation = r.rotation; a.crop = r.crop; a.quad = r.quad; a.quadRatio = r.quadRatio;
       buildArt(a);
       a.widthCm = defaultWidthFor(a, oldLong);
       artChanged();
@@ -1239,8 +1303,8 @@
       }
       box.append(card);
     });
-    // wall colours only work on the retired drawn rooms, so the tab shows only while a saved project uses one
-    const canColor = !state.interiorId && !scene().photo;
+    // the app doesn't know where the wall is in someone's own photo, so those can't be repainted
+    const canColor = !state.interiorId;
     if (!canColor && state.interiorSub === 'colors') state.interiorSub = 'views';
     document.querySelector('#interiorSubtabs [data-sub=colors]').hidden = !canColor;
     document.querySelectorAll('#interiorSubtabs button').forEach((b) => b.classList.toggle('on', b.dataset.sub === state.interiorSub));
@@ -1249,7 +1313,13 @@
     renderWallColors();
     updateWallWidthUI();
   }
-  document.querySelectorAll('#interiorSubtabs button').forEach((b) => b.addEventListener('click', () => { state.interiorSub = b.dataset.sub; renderInteriors(); }));
+  document.querySelectorAll('#interiorSubtabs button').forEach((b) => b.addEventListener('click', () => {
+    state.interiorSub = b.dataset.sub;
+    renderInteriors();
+    // on a phone the options are below the fold, so bring them up
+    const body = $('sheetBody');
+    scrollSheet(body.scrollTop + $('interiorSubtabs').getBoundingClientRect().top - body.getBoundingClientRect().top, true);
+  }));
   document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
     if (state.camera) { toast('Exit the camera view first.'); return; }
     if (isTall() && b.dataset.view === 'angled') { toast('The angled view works on the wide rooms.'); return; }
@@ -1262,14 +1332,11 @@
   function renderWallColors() {
     const box = $('wallColors');
     box.textContent = '';
-    const custom = !!state.interiorId || !!scene().photo;
-    $('colorHint').textContent = custom ? 'Wall colours work on the built-in rooms, not on photos.' : '';
     const opt = (bg, label, on, fn) => {
       const b = el('button', 'round-opt' + (on ? ' on' : ''));
       const i = el('i');
       i.style.background = bg;
       b.append(i, document.createTextNode(label));
-      b.disabled = custom;
       b.addEventListener('click', fn);
       box.append(b);
     };
@@ -1281,6 +1348,7 @@
   }
   function setWallColor(c) {
     state.wallColor = c;
+    scene().wallFailed = false; // picking a colour tries again after a lost connection
     markDirty();
     renderInteriors();
     requestRender();
@@ -1625,7 +1693,7 @@
 
   /* ---------------- crop modal ---------------- */
   const cc = $('cropCanvas');
-  const crop = { img: null, rot: 0, R: null, rect: null, ratio: 0, resolve: null, s: 1, dpr: 1, drag: null };
+  const crop = { img: null, rot: 0, R: null, rect: null, ratio: 0, resolve: null, s: 1, dpr: 1, drag: null, mode: 'crop', quad: null, quadRatio: null, base: null, pad: 0 };
   function buildRatioChips() {
     const box = $('ratioChips');
     box.textContent = '';
@@ -1636,7 +1704,7 @@
     });
   }
   function setupCropRot(frac) {
-    crop.R = rotatedCanvas(crop.img, crop.rot);
+    crop.R = straightCanvas(crop.img, crop.rot, crop.quad, crop.quadRatio);
     const R = crop.R;
     crop.rect = frac
       ? { x: frac.x * R.width, y: frac.y * R.height, w: frac.w * R.width, h: frac.h * R.height }
@@ -1654,13 +1722,46 @@
     const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
     crop.rect = { x: clamp(cx - w / 2, 0, R.width - w), y: clamp(cy - h / 2, 0, R.height - h), w, h };
   }
+  function setCropMode(mode) {
+    crop.mode = mode;
+    if (mode === 'straighten') {
+      crop.base = rotatedCanvas(crop.img, crop.rot);
+      crop.corners = (crop.quad || [[0.12, 0.12], [0.88, 0.12], [0.88, 0.88], [0.12, 0.88]]).map((c) => c.slice());
+    } else {
+      crop.base = null;
+    }
+    document.querySelectorAll('#cropMode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+    $('ratioChips').hidden = mode === 'straighten';
+    $('straightHint').hidden = mode !== 'straighten';
+  }
+  // Going back to Crop shows the straightened picture, ready to trim.
+  document.querySelectorAll('#cropMode button').forEach((b) => b.addEventListener('click', () => {
+    if (b.dataset.mode === crop.mode) return;
+    if (b.dataset.mode === 'crop' && crop.moved) { setupCropRot(null); crop.moved = false; }
+    setCropMode(b.dataset.mode);
+    layoutCrop();
+  }));
+  function turnPhoto(quarters) {
+    crop.rot = (crop.rot + quarters * 90) % 360;
+    // the corners turn with the photo
+    if (crop.quad) for (let i = 0; i < quarters; i++) {
+      crop.quad = crop.quad.map(([x, y]) => [1 - y, x]);
+      crop.quad.unshift(crop.quad.pop());
+    }
+    if (crop.quadRatio && quarters % 2) crop.quadRatio = 1 / crop.quadRatio;
+    setupCropRot(null);
+    setCropMode(crop.mode);
+    layoutCrop();
+  }
   function layoutCrop() {
     const area = $('cropArea');
-    const maxW = area.clientWidth - 24, maxH = area.clientHeight - 24;
-    const R = crop.R;
+    const straight = crop.mode === 'straighten';
+    crop.pad = straight ? 16 : 0; // room for the corner handles at the photo's edges
+    const maxW = area.clientWidth - 24 - crop.pad * 2, maxH = area.clientHeight - 24 - crop.pad * 2;
+    const R = straight ? crop.base : crop.R;
     if (!R || maxW <= 0) return;
     const s = Math.min(maxW / R.width, maxH / R.height);
-    const cw = Math.max(1, Math.round(R.width * s)), ch = Math.max(1, Math.round(R.height * s));
+    const cw = Math.max(1, Math.round(R.width * s)) + crop.pad * 2, ch = Math.max(1, Math.round(R.height * s)) + crop.pad * 2;
     const dpr = window.devicePixelRatio || 1;
     cc.width = Math.round(cw * dpr); cc.height = Math.round(ch * dpr);
     cc.style.width = cw + 'px'; cc.style.height = ch + 'px';
@@ -1671,7 +1772,65 @@
     const r = crop.rect;
     return [[r.x, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h], [r.x + r.w, r.y + r.h]];
   }
+  // Everything here is in screen pixels, with the photo starting at (pad, pad).
+  function drawStraighten() {
+    const g = cc.getContext('2d');
+    const B = crop.base, w = B.width * crop.s, h = B.height * crop.s;
+    const pts = crop.corners.map(([x, y]) => [x * w, y * h]);
+    g.setTransform(crop.dpr, 0, 0, crop.dpr, 0, 0);
+    g.clearRect(0, 0, cc.width, cc.height);
+    g.translate(crop.pad, crop.pad);
+    g.drawImage(B, 0, 0, w, h);
+    const outline = () => { pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
+    g.fillStyle = 'rgba(0,0,0,0.55)';
+    g.beginPath(); g.rect(0, 0, w, h); outline(); g.fill('evenodd');
+    // a grid in perspective shows whether the corners sit right
+    const H = window.WM_homography([[0, 0], [1, 0], [1, 1], [0, 1]], pts);
+    if (H) {
+      g.strokeStyle = 'rgba(255,255,255,0.45)';
+      g.lineWidth = 1;
+      const line = (x0, y0, x1, y1) => {
+        g.beginPath();
+        g.moveTo(...window.WM_applyHomography(H, x0, y0));
+        g.lineTo(...window.WM_applyHomography(H, x1, y1));
+        g.stroke();
+      };
+      for (let i = 1; i < 3; i++) { line(i / 3, 0, i / 3, 1); line(0, i / 3, 1, i / 3); }
+    }
+    g.strokeStyle = '#fff';
+    g.lineWidth = 2;
+    g.beginPath(); outline(); g.stroke();
+    const on = crop.drag ? crop.drag.i : -1;
+    pts.forEach(([x, y], i) => {
+      g.beginPath();
+      g.arc(x, y, i === on ? 6 : 11, 0, Math.PI * 2);
+      g.fillStyle = i === on ? 'rgba(226,103,78,0.35)' : '#e2674e';
+      g.fill();
+      g.stroke();
+    });
+    if (on < 0) return;
+    // the finger covers the corner, so show it enlarged on the other side
+    const r = Math.min(54, w / 4, h / 4), zoom = 3;
+    const [x, y] = pts[on];
+    const lx = x < w / 2 ? w - r - 6 : r + 6, ly = r + 6;
+    g.save();
+    g.beginPath(); g.arc(lx, ly, r, 0, Math.PI * 2);
+    g.fillStyle = '#0e0e10'; g.fill();
+    g.clip();
+    g.translate(lx - x * zoom, ly - y * zoom);
+    g.scale(zoom, zoom);
+    g.drawImage(B, 0, 0, w, h);
+    g.lineWidth = 0.6;
+    g.beginPath(); outline(); g.stroke();
+    g.restore();
+    g.lineWidth = 2;
+    g.beginPath(); g.arc(lx, ly, r, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.moveTo(lx - 6, ly); g.lineTo(lx + 6, ly); g.moveTo(lx, ly - 6); g.lineTo(lx, ly + 6);
+    g.strokeStyle = '#e2674e';
+    g.stroke();
+  }
   function drawCrop() {
+    if (crop.mode === 'straighten') { drawStraighten(); return; }
     const g = cc.getContext('2d');
     const R = crop.R, r = crop.rect, s = crop.s;
     g.setTransform(crop.dpr * s, 0, 0, crop.dpr * s, 0, 0);
@@ -1697,10 +1856,22 @@
   }
   function cropPt(e) {
     const b = cc.getBoundingClientRect();
-    return { x: (e.clientX - b.left) / crop.s, y: (e.clientY - b.top) / crop.s };
+    return { x: (e.clientX - b.left - crop.pad) / crop.s, y: (e.clientY - b.top - crop.pad) / crop.s };
   }
   cc.addEventListener('pointerdown', (e) => {
     const pt = cropPt(e);
+    if (crop.mode === 'straighten') {
+      if (crop.drag) return; // a second finger
+      // take the nearest corner and keep the gap to the finger, so the corner doesn't jump
+      const at = crop.corners.map(([x, y]) => [x * crop.base.width, y * crop.base.height]);
+      const dist = at.map(([x, y]) => Math.hypot(pt.x - x, pt.y - y));
+      const i = dist.indexOf(Math.min(...dist));
+      if (dist[i] > 44 / crop.s) return;
+      crop.drag = { i, id: e.pointerId, ox: at[i][0] - pt.x, oy: at[i][1] - pt.y };
+      cc.setPointerCapture(e.pointerId);
+      drawCrop();
+      return;
+    }
     const corners = cropCorners();
     const tol = 24 / crop.s;
     const ci = corners.findIndex(([x, y]) => Math.abs(pt.x - x) < tol && Math.abs(pt.y - y) < tol);
@@ -1717,6 +1888,21 @@
   });
   cc.addEventListener('pointermove', (e) => {
     const pt = cropPt(e);
+    if (crop.mode === 'straighten') {
+      const d = crop.drag;
+      cc.style.cursor = 'grab';
+      if (!d || d.id !== e.pointerId) return;
+      const next = crop.corners.slice();
+      next[d.i] = [clamp((pt.x + d.ox) / crop.base.width, 0, 1), clamp((pt.y + d.oy) / crop.base.height, 0, 1)];
+      // corners may not cross over each other
+      if (!window.WM_isConvex(next.map(([x, y]) => [x * crop.base.width, y * crop.base.height]))) return;
+      crop.corners = next;
+      crop.quad = next.map((c) => c.slice());
+      crop.quadRatio = null;
+      crop.moved = true;
+      drawCrop();
+      return;
+    }
     const R = crop.R;
     if (!crop.drag) {
       const tol = 24 / crop.s, r = crop.rect;
@@ -1741,15 +1927,26 @@
     }
     drawCrop();
   });
-  const endCropDrag = () => { crop.drag = null; };
+  const endCropDrag = (e) => {
+    if (crop.mode === 'straighten') {
+      if (!crop.drag || crop.drag.id !== e.pointerId) return;
+      crop.drag = null;
+      drawCrop();
+    } else crop.drag = null;
+  };
   cc.addEventListener('pointerup', endCropDrag);
   cc.addEventListener('pointercancel', endCropDrag);
-  function openCrop(img, rotation, frac) {
+  function openCrop(img, rotation, frac, quad, quadRatio) {
     return new Promise((resolve) => {
       crop.img = img;
       crop.rot = rotation || 0;
       crop.ratio = 0;
       crop.resolve = resolve;
+      crop.quad = quad || null;
+      crop.quadRatio = quadRatio || null;
+      crop.moved = false;
+      crop.drag = null;
+      setCropMode('crop');
       setupCropRot(frac);
       buildRatioChips();
       $('cropModal').hidden = false;
@@ -1762,13 +1959,14 @@
     crop.resolve = null;
     if (r) r(result);
   }
-  $('rotLeft').addEventListener('click', () => { crop.rot = (crop.rot + 270) % 360; setupCropRot(null); layoutCrop(); });
-  $('rotRight').addEventListener('click', () => { crop.rot = (crop.rot + 90) % 360; setupCropRot(null); layoutCrop(); });
-  $('cropReset').addEventListener('click', () => { crop.ratio = 0; buildRatioChips(); setupCropRot(null); layoutCrop(); });
+  $('rotLeft').addEventListener('click', () => turnPhoto(3));
+  $('rotRight').addEventListener('click', () => turnPhoto(1));
+  $('cropReset').addEventListener('click', () => { crop.ratio = 0; crop.quad = crop.quadRatio = null; crop.moved = false; buildRatioChips(); setupCropRot(null); setCropMode(crop.mode); layoutCrop(); });
   $('cropCancel').addEventListener('click', () => closeCrop(null));
   $('cropApply').addEventListener('click', () => {
+    if (crop.moved) { setupCropRot(null); crop.moved = false; } // straightened and not cropped since
     const R = crop.R, r = crop.rect;
-    closeCrop({ rotation: crop.rot, crop: { x: r.x / R.width, y: r.y / R.height, w: r.w / R.width, h: r.h / R.height } });
+    closeCrop({ rotation: crop.rot, crop: { x: r.x / R.width, y: r.y / R.height, w: r.w / R.width, h: r.h / R.height }, quad: crop.quad, quadRatio: crop.quadRatio });
   });
 
   /* ---------------- menu, projects ---------------- */
@@ -1911,7 +2109,10 @@
     b.addEventListener('click', () => { pickShape(b.dataset.v); prepareExport(); });
   });
   async function exportBlob() {
-    if (!state.interiorId && !state.camera) await window.WM_loadPhoto(scene());
+    if (!state.interiorId && !state.camera) {
+      await window.WM_loadPhoto(scene());
+      if (state.wallColor) await window.WM_loadWall(scene());
+    }
     return new Promise((res, rej) => {
       const c = renderExport(expShape, EXPORT_SCALE);
       c.toBlob((b) => (b ? res(b) : rej(new Error('Could not make the picture.'))), 'image/jpeg', 0.93);

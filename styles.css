@@ -250,6 +250,7 @@ input[type=range]:disabled { opacity: .35; }
 .exp-preview img { max-width: 100%; max-height: 100%; border-radius: 8px; -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; }
 .exp-preview img:not([src]) { visibility: hidden; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.crop-mode { margin-bottom: 12px; }
 .crop-area { height: 55vh; display: flex; align-items: center; justify-content: center; background: #0e0e10; border-radius: 10px; overflow: hidden; }
 .crop-area canvas { touch-action: none; cursor: crosshair; }
 .crop-tools { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }

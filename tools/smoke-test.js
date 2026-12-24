@@ -2,11 +2,12 @@
 // Needs puppeteer-core (npm i puppeteer-core@23 in a scratch folder, run with NODE_PATH pointing at it) and Google Chrome at /usr/bin/google-chrome.
 const puppeteer = require('puppeteer-core');
 const path = require('path');
+const fs = require('fs');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const file = path.resolve(process.argv[2] || 'index.html');
   const out = process.argv[3] || '/tmp/wallmuse-shots';
-  require('fs').mkdirSync(out, { recursive: true });
+  fs.mkdirSync(out, { recursive: true });
   const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'], headless: 'new', userDataDir: '/tmp/wm-prof-' + process.pid + '-' + Date.now() });
   const errs = [];
   for (const [tag, vp] of [['iphone-se', { width: 375, height: 667, deviceScaleFactor: 2, isMobile: true, hasTouch: true }], ['iphone', { width: 390, height: 844, deviceScaleFactor: 3, isMobile: true, hasTouch: true }], ['ipad', { width: 1024, height: 1366, deviceScaleFactor: 1, isMobile: true, hasTouch: true }]]) {
@@ -67,8 +68,34 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         return Number(document.getElementById('wallWidth').value) === r.wallWidthCm && document.getElementById('roomDims').textContent.includes(`${r.wallCm[0]} x ${r.wallCm[1]} cm`);
       }, photoRooms[i]))) errs.push(`${tag} check failed: ${photoRooms[i]} sets its wall size`);
       if (!(await p.evaluate(() => { const c = document.getElementById('canvas'); return c.width >= c.clientWidth * devicePixelRatio * 0.98; }))) errs.push(`${tag} check failed: ${photoRooms[i]} is drawn as sharp as the screen`);
+      if (!(await p.evaluate((id) => !!window.WM_SCENES.find((r) => r.id === id).light, photoRooms[i]))) errs.push(`${tag} check failed: ${photoRooms[i]} has its light map`);
       if (tag === 'iphone') await p.screenshot({ path: `${out}/${tag}-6-${photoRooms[i]}.png` });
     }
+    // paint every wall forest green: the wall must turn green while the picture's bottom edge (floor or furniture) stays as it was
+    for (let i = 0; i < photoRooms.length; i++) {
+      const res = await p.evaluate(async (id) => {
+        const sc = window.WM_SCENES.find((r) => r.id === id);
+        await window.WM_loadWall(sc);
+        const shot = (color) => {
+          const c = document.createElement('canvas'); c.width = 800; c.height = 500;
+          const g = c.getContext('2d'); g.scale(0.5, 0.5);
+          window.WM_drawScene(sc, g, 'back', color);
+          const mean = (x, y, w, h) => { // average colour of an area, so fine wood grain doesn't matter
+            const d = g.getImageData(x, y, w, h).data, m = [0, 0, 0];
+            d.forEach((v, k) => { if (k % 4 < 3) m[k % 4] += v / (w * h); });
+            return m;
+          };
+          return { wall: mean((sc.artX || 800) / 2 - 10, sc.artY / 2 - 10, 20, 20), floor: mean(210, 485, 150, 15) };
+        };
+        const a = shot(null), b = shot('#3a5a4d');
+        return b.wall[1] > b.wall[0] * 1.2 && b.wall[1] < a.wall[1] && a.floor.every((v, k) => Math.abs(v - b.floor[k]) < 4);
+      }, photoRooms[i]).catch((e) => e.message);
+      if (res !== true) errs.push(`${tag} check failed: ${photoRooms[i]} wall can be repainted (${res})`);
+    }
+    await p.click('[data-sub=colors]');
+    await p.evaluate(() => document.querySelectorAll('#wallColors .round-opt')[9].click()); await sleep(800);
+    await p.screenshot({ path: `${out}/${tag}-8-colors.png` });
+    await check('the picked wall colour is marked', () => document.querySelectorAll('#wallColors .round-opt')[9].classList.contains('on'));
     await check('a photo room can be exported', () => { try { document.getElementById('canvas').toDataURL(); return true; } catch (e) { return false; } });
     await p.click('#btnExport');
     const ready = await p.waitForFunction(() => document.getElementById('expPreview').naturalWidth > 0 && !document.getElementById('exportGo').disabled, { timeout: 15000 }).catch(() => null);
@@ -78,6 +105,57 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.click('[data-sub=views]');
     await p.evaluate(() => document.querySelector('[data-view=angled]').click()); await sleep(300);
     await p.screenshot({ path: `${out}/${tag}-4-angled.png` });
+    // straighten: photograph a known 600 x 400 poster at an angle, drag the corners onto it, and compare the result
+    const poster = await p.evaluate(() => {
+      const w = 1200, h = 900, f = 1000;
+      const turn = 0.5, tip = 0.25; // radians
+      const corners = [[-300, -200], [300, -200], [300, 200], [-300, 200]].map(([x, y]) => {
+        const x1 = x * Math.cos(turn), z1 = x * Math.sin(turn);
+        const y2 = y * Math.cos(tip) - z1 * Math.sin(tip), z2 = y * Math.sin(tip) + z1 * Math.cos(tip);
+        return [w / 2 + f * x1 / (z2 + 1100), h / 2 + f * y2 / (z2 + 1100)];
+      });
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const g = c.getContext('2d'), img = g.createImageData(w, h);
+      const H = window.WM_homography(corners, [[0, 0], [2, 0], [2, 2], [0, 2]]);
+      const colors = [[220, 40, 40], [40, 200, 40], [40, 40, 220], [230, 210, 40]];
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const [u, v] = window.WM_applyHomography(H, x + 0.5, y + 0.5);
+        const col = u >= 0 && u < 2 && v >= 0 && v < 2 ? colors[(v | 0) * 2 + (u | 0)] : [120, 120, 120];
+        img.data.set([...col, 255], (y * w + x) * 4);
+      }
+      g.putImageData(img, 0, 0);
+      return { corners: corners.map(([x, y]) => [x / w, y / h]), url: c.toDataURL('image/png') };
+    });
+    fs.writeFileSync(`${out}/${tag}-poster.png`, Buffer.from(poster.url.split(',')[1], 'base64'));
+    await (await p.$('#artInput')).uploadFile(`${out}/${tag}-poster.png`);
+    await p.waitForFunction(() => !document.getElementById('cropModal').hidden, { timeout: 5000 }); await sleep(300);
+    await p.click('[data-mode=straighten]'); await sleep(200);
+    const cb = await (await p.$('#cropCanvas')).boundingBox(), pad = 16;
+    const at = ([x, y]) => [cb.x + pad + x * (cb.width - pad * 2), cb.y + pad + y * (cb.height - pad * 2)];
+    const from = [[0.12, 0.12], [0.88, 0.12], [0.88, 0.88], [0.12, 0.88]];
+    for (let i = 0; i < 4; i++) {
+      await p.mouse.move(...at(from[i])); await p.mouse.down();
+      await p.mouse.move(...at(poster.corners[i]), { steps: 4 });
+      if (i === 1) await p.screenshot({ path: `${out}/${tag}-9-straighten-drag.png` });
+      await p.mouse.up();
+    }
+    await p.screenshot({ path: `${out}/${tag}-9-straighten.png` });
+    await p.click('#cropApply');
+    await p.waitForFunction(() => !document.getElementById('artModal').hidden, { timeout: 5000 }); await sleep(300);
+    await p.screenshot({ path: `${out}/${tag}-9-straightened.png` });
+    const flat = await p.evaluate(() => {
+      const c = document.querySelector('#artLibrary canvas'), g = c.getContext('2d');
+      const px = (x, y) => [...g.getImageData(Math.floor(x * (c.width - 1)), Math.floor(y * (c.height - 1)), 1, 1).data].slice(0, 3);
+      return { ratio: Number(document.getElementById('artW').value) / Number(document.getElementById('artH').value), quarters: [px(0.05, 0.06), px(0.95, 0.06), px(0.05, 0.94), px(0.95, 0.94), px(0.46, 0.46), px(0.54, 0.54)] };
+    });
+    if (Math.abs(flat.ratio - 1.5) > 0.06) errs.push(`${tag} check failed: a straightened 600 x 400 poster gets its real shape (ratio ${flat.ratio})`);
+    const want = [[220, 40, 40], [40, 200, 40], [40, 40, 220], [230, 210, 40], [220, 40, 40], [230, 210, 40]];
+    if (!want.every((c, i) => c.every((v, k) => Math.abs(v - flat.quarters[i][k]) < 40))) errs.push(`${tag} check failed: straightened colours (${JSON.stringify(flat.quarters)})`);
+    await p.evaluate(() => { const h = document.getElementById('artH'); h.value = 40; h.dispatchEvent(new Event('input')); h.dispatchEvent(new Event('change')); });
+    await check('the height of a straightened artwork can be corrected', () => document.getElementById('artW').value === '50' && document.getElementById('artH').value === '40');
+    await p.click('#artDone'); await sleep(300); // time for the save to reach the disk
+    await p.reload(); await sleep(1500);
+    await check('a straightened artwork keeps its corrected shape after reopening', () => { const c = document.querySelector('#artLibrary canvas'); return Math.abs(c.width / c.height - 1.25) < 0.02; });
     await ctx.close();
   }
   await b.close();

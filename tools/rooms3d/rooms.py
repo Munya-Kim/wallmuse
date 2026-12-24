@@ -1,6 +1,7 @@
 import math, random
 from mathutils import Vector
 from lib import *
+from scans import scan, place, pad
 
 def lamp_table(loc, base_mat, shade_mat, h=.52, power=9, r=.17):
     x, y, z = loc
@@ -151,4 +152,38 @@ def reading_corner():
     sun((.35, 0, 1.25), (-2.43, -1.05, 2.45), 7, .7); world((.85, .92, 1), .65); area((.9, -4.6, 2.4), (0, 0, 1.1), 2.6, 58, (1, .95, .88))
     return dict(aspect=.8, straight=dict(cx=.05, z0=-.42, width=2.3, dist=4.3, eye=1.3), angled=dict(loc=(-2.0, -3.3, 1.35), target=(.08, -.3), lens=48, shift_y=-.02))
 
-ROOMS = {f.__name__.replace('_', '-'): f for f in (linen_sofa, stone_console, calm_bedroom, reading_corner)}
+def scanned_sofa():
+    """The sofa room again, with scanned oak, plaster, linen, table and plant, and cushions with real seams."""
+    wallm = scan('wall', 'painted_plaster_wall', 2.6, '#d9cfc1', rough=.92, bump=.25, depth=.004, contrast=.35)
+    shell(wallm, -3.1, 3.0, 5.6, 2.85, right=True, window=[(.55, 1.55, .3, 2.45), (1.95, 2.95, .3, 2.45)])
+    fr = simple('frame', '#f2efe9', .4)
+    mullions(-3.13, .55, 1.55, .3, 2.45, 2, 3, fr); mullions(-3.13, 1.95, 2.95, .3, 2.45, 2, 3, fr)
+    planks(-3.1, 3.0, -5.6, 0, scan('oak', 'oak_veneer_01', 1.83, axis='X', rough=.42, bump=.15, depth=.0006, per_island=True, value=1.35), .19)
+    rug('rug', 3.3, 2.1, (.05, -1.75, 0), fabric('wool', '#ddd5c6'), strands=150000)
+    li = scan('linen', 'hessian_230', .3, '#beb3a0', rough=.95, bump=.8, depth=.0014, contrast=.55, sheen=.1); W, D = 2.5, .98; y = -.1-D/2
+    pad('base', (W-.42, D-.04, .24), (0, y, .24), li, seed=1, puff=.5, grow=.012, res=.035)
+    pad('back', (W-.4, .2, .62), (0, -.2, .47), li, seed=2, puff=.6, grow=.015, res=.035)
+    for s in (-1, 1): pad('arm', (.21, D, .52), (s*(W/2-.105), y, .38), li, seed=3+s, puff=.7, grow=.02, res=.03)
+    sw = (W-.42)/2
+    for i, x in enumerate((-sw/2, sw/2)):
+        pad('seat', (sw-.012, D-.24, .17), (x, y-.115, .44), li, seed=7+i, puff=1.7, grow=.055, rot=(.012, 0, (-1)**i*.004))
+        pad('bk', (sw-.03, .17, .46), (x, -.415, .72), li, seed=11+i, puff=2.2, grow=.085, rot=(-.2, (-1)**i*.012, 0))
+    for sx in (-1, 1):
+        for sy in (-1, 1): cyl('leg', .022, .13, (sx*1.05, y+sy*.38, 0), wood('lg', '#4a3322', '#7a5638', 'Z'))
+    ru = scan('rust', 'hessian_230', .3, '#7d5a47', rough=.95, bump=.8, depth=.0016, contrast=.6); sd = scan('sand', 'hessian_230', .55, '#a99a82', rough=.95, bump=.8, depth=.002, contrast=.6); ol = scan('olive', 'hessian_230', .3, '#67684f', rough=.95, bump=.8, depth=.0016, contrast=.6)
+    cushion('c1', .52, .52, .18, ru, (-.75, -.6, .77), (-.36, .14, .16), 1, 4.5, -.13); cushion('c2', .5, .5, .17, sd, (-.42, -.69, .74), (-.46, -.1, -.12), 2, 4.5, -.13)
+    cushion('c3', .6, .38, .16, ol, (.7, -.66, .7), (-.42, .06, -.1), 3, 4.5, -.13)
+    place('coffee_table_round_01', (.2, -1.95, 0), .5, .85)
+    place('wooden_bowl_01', (.38, -2.0, .42), .4, .95)
+    book('b1', .3, .23, .03, (-.02, -1.9, .42), simple('bk1', '#cfc7b8', .7, bump=.2, bscale=400), .25); book('b2', .26, .2, .024, (-.02, -1.9, .45), simple('bk2', '#5f6157', .7, bump=.2, bscale=400), .1)
+    place('ceramic_vase_02', (1.86, -.5, 0), .3, 1.5)
+    place('pachira_aquatica_01', (1.86, -.5, .34), 2.2, 1.12, only='_a')
+    lx, ly = -1.72, -.42; blk = simple('blk', '#1d1b19', .4, .6)
+    cyl('lb', .14, .02, (lx, ly, 0), blk); cyl('lp', .008, 1.35, (lx, ly, .02), blk, .001)
+    ribs = [(max(.02, .195*math.sin(math.pi*i/160))+.0022*abs(math.sin(math.pi*i/10)), .19-.18*math.cos(math.pi*i/160)) for i in range(161)]
+    lathe('paper', ribs, (lx, ly, 1.3), translucent('paperm', '#f6ecd9', .6)); point((lx, ly, 1.49), 5, r=.05)
+    sun((.7, 0, .9), (-3.13, -2.05, 2.25), 6.5, 1.1); world((.82, .9, 1), .75)
+    area((.6, -5.3, 2.5), (0, 0, 1.0), 3.4, 75, (1, .96, .9), 2)
+    return dict(aspect=1.6, straight=dict(cx=0, z0=-.52, width=4.4, dist=4.6, eye=1.25), angled=dict(loc=(-2.2, -4.2, 1.3), target=(-.02, -.4), lens=31, shift_y=-.035))
+
+ROOMS = {f.__name__.replace('_', '-'): f for f in (linen_sofa, stone_console, calm_bedroom, reading_corner, scanned_sofa)}

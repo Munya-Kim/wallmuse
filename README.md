@@ -32,5 +32,5 @@ Your artworks, room photos and projects are stored on that device only.
 - `rooms/light.js`: how light falls on the wall of each room. Made by `tools/make-light.py`; run it again after adding a room
 - `rooms/walls.js`: where the painted wall is in each room, for wall colours. Made by `tools/make-walls.py`
 - `rooms/rooms3d.js`: WallMuse's own 3D rooms, built to exact size. Each has `rooms/<room>.js` (the picture, its wall cut-out and its light) and `rooms/<room>-angled.js` (the side view)
-- `tools/rooms3d/`: how those rooms are made. `rooms.py` describes each room, `lib.py` is the furniture and material kit, `render.py` renders a room with Blender (`pip install bpy`) and `pack.py` turns the renders into the files above
+- `tools/rooms3d/`: how those rooms are made. `rooms.py` describes each room, `lib.py` is the furniture and material kit, `scans.py` adds scanned materials and models from Poly Haven (free, CC0; get them with `fetch_assets.py`), `render.py` renders a room with Blender (`pip install bpy`) and `pack.py` turns the renders into the files above
 - `manifest.json`, `icon-180.png`, `icon-512.png`: home screen icon

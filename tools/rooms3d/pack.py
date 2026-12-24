@@ -12,6 +12,7 @@ SRC = pathlib.Path(sys.argv[1])
 # artX, artY = where art hangs by default (1600 x 1000 units, tall rooms fill 400 to 1200)
 # shadow = what a framed picture throws on the wall, in cm: sun from the left, so to the right and down
 ROOMS = [
+    dict(id='scanned-sofa', name='Scanned sofa', artY=235, shadow=dict(x=3.2, y=2.2, blur=2.6, a=.34), note='The sofa is 250 cm wide.'),
     dict(id='linen-sofa', name='Linen sofa', artY=235, shadow=dict(x=3.2, y=2.2, blur=2.6, a=.34), note='The sofa is 250 cm wide.'),
     dict(id='stone-console', name='Stone console', artX=745, artY=235, shadow=dict(x=3.2, y=2.2, blur=2.6, a=.34), note='The console is 150 cm wide and 78 cm tall.'),
     dict(id='calm-bedroom', name='Calm bedroom', artX=745, artY=270, shadow=dict(x=2.6, y=2.2, blur=4, a=.3), note='The headboard is 184 cm wide.'),

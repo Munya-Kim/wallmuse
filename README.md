@@ -12,9 +12,9 @@ Your artworks, room photos and projects are stored on that device only.
 ## How to use it
 - **+ button**: add a photo of your artwork, crop it, then type its real size.
 - **Artwork**: your library of artworks with their sizes. Tap a + spot on the wall, then tap an artwork to hang it there. Tap ⋮ to rename, resize, crop or delete. Select a piece on the wall and its size, tilt and other controls come into view; tap the Artwork tab again to go back to the library.
-- **Interiors**: pick a room (All, Recommended, My interiors, Favorites). The rooms marked "≈ ... cm" are photo rooms with an estimated wall size; the others are drawn. Tap the heart to favourite. Add your own room photo. Under it:
+- **Interiors**: pick a room (All, My interiors, Favorites). "≈ ... cm" is the estimated size of the wall in the picture. Tap the heart to favourite. Add your own room photo. Under it:
   - **Views**: Straight or Angled.
-  - **Colors**: repaint the wall, or pick any colour.
+  - **Colors**: repaint the wall. Only shown for older projects saved with a drawn room.
   - **Scale**: how wide the wall is, so sizes are true to life.
 - **Frames**: No frame (with side colour: pick, image wrap, white, black), Gallery frames with mats, Float frames and Classic frames. Adjust frame width, mat and mat colour.
 - **Layouts**: single, side by side, stacked, three in a row, grids and salon walls. Change the space between pieces.
@@ -24,6 +24,6 @@ Your artworks, room photos and projects are stored on that device only.
 
 ## Files
 - `index.html`, `styles.css`, `app.js`: the app
-- `scenes.js`: the drawn rooms, and the code that shows photo rooms
+- `scenes.js`: the code that shows photo rooms, plus the old drawn rooms, which are no longer offered and only kept for projects saved with one
 - `rooms/`: the photo rooms. `rooms.js` lists each one with its wall size, what that size was worked out from, and the photo credit. Pictures are from Unsplash and Pexels under their free licences
 - `manifest.json`, `icon-180.png`, `icon-512.png`: home screen icon

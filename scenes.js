@@ -1,5 +1,7 @@
 /* WallMuse room scenes.
- * Every scene is drawn with code on a 1600 x 1000 canvas, so it stays sharp at any export size.
+ * The drawn rooms below are retired: they are not offered in Interiors any more, and are kept only so
+ * projects saved in one of them still open as they were. New rooms are photo rooms (see rooms/rooms.js).
+ * Every drawn scene is drawn with code on a 1600 x 1000 canvas, so it stays sharp at any export size.
  * back(g)  = wall + floor (drawn behind the artwork)
  * front(g) = furniture (drawn in front of the artwork)
  * wallWidthCm = how many centimetres of wall are visible across the full width of the picture.
@@ -466,6 +468,7 @@
   };
 
   const SCENES = [living, reading, bedroom, gallery, entry, office, dining];
+  SCENES.forEach((s) => { s.retired = true; });
 
   /* Photo rooms come from rooms/rooms.js (loaded before this file).
    * Each picture is a data URL in its own rooms/<id>.js file, loaded the first time it is needed.

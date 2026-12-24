@@ -646,7 +646,10 @@
     if (scene().photo) {
       const sc = scene();
       if (!sc.img) window.WM_loadPhoto(sc).then(requestRender).catch((e) => toast(e.message));
-      window.WM_drawScene(sc, g, front ? 'front' : 'back');
+      else if (state.wallColor && !sc.wallMask && !sc.wallFailed) {
+        window.WM_loadWall(sc).then(requestRender).catch((e) => { sc.wallFailed = true; toast(e.message); });
+      }
+      window.WM_drawScene(sc, g, front ? 'front' : 'back', state.wallColor);
       return;
     }
     const L = sceneLayers(scene(), scale, state.wallColor);
@@ -682,7 +685,7 @@
     const it = interior();
     if (it) return { fy: H, wall: '#bdb8b0', floor: '#7d776e' };
     const sc = scene();
-    if (sc.photo) return { fy: H, wall: shade(sc.wall[1], -0.1), floor: sc.floor };
+    if (sc.photo) return { fy: H, wall: shade(state.wallColor || sc.wall[1], -0.1), floor: sc.floor };
     const wallC = state.wallColor ? shade(state.wallColor, -0.12) : shade(sc.wall[1], -0.1);
     return { fy: sc.floorY, wall: wallC, floor: sc.floor };
   }
@@ -1276,8 +1279,8 @@
       }
       box.append(card);
     });
-    // wall colours only work on the retired drawn rooms, so the tab shows only while a saved project uses one
-    const canColor = !state.interiorId && !scene().photo;
+    // the app doesn't know where the wall is in someone's own photo, so those can't be repainted
+    const canColor = !state.interiorId;
     if (!canColor && state.interiorSub === 'colors') state.interiorSub = 'views';
     document.querySelector('#interiorSubtabs [data-sub=colors]').hidden = !canColor;
     document.querySelectorAll('#interiorSubtabs button').forEach((b) => b.classList.toggle('on', b.dataset.sub === state.interiorSub));
@@ -1286,7 +1289,13 @@
     renderWallColors();
     updateWallWidthUI();
   }
-  document.querySelectorAll('#interiorSubtabs button').forEach((b) => b.addEventListener('click', () => { state.interiorSub = b.dataset.sub; renderInteriors(); }));
+  document.querySelectorAll('#interiorSubtabs button').forEach((b) => b.addEventListener('click', () => {
+    state.interiorSub = b.dataset.sub;
+    renderInteriors();
+    // on a phone the options are below the fold, so bring them up
+    const body = $('sheetBody');
+    scrollSheet(body.scrollTop + $('interiorSubtabs').getBoundingClientRect().top - body.getBoundingClientRect().top, true);
+  }));
   document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
     if (state.camera) { toast('Exit the camera view first.'); return; }
     if (isTall() && b.dataset.view === 'angled') { toast('The angled view works on the wide rooms.'); return; }
@@ -1299,14 +1308,11 @@
   function renderWallColors() {
     const box = $('wallColors');
     box.textContent = '';
-    const custom = !!state.interiorId || !!scene().photo;
-    $('colorHint').textContent = custom ? 'Wall colours work on the built-in rooms, not on photos.' : '';
     const opt = (bg, label, on, fn) => {
       const b = el('button', 'round-opt' + (on ? ' on' : ''));
       const i = el('i');
       i.style.background = bg;
       b.append(i, document.createTextNode(label));
-      b.disabled = custom;
       b.addEventListener('click', fn);
       box.append(b);
     };
@@ -1318,6 +1324,7 @@
   }
   function setWallColor(c) {
     state.wallColor = c;
+    scene().wallFailed = false; // picking a colour tries again after a lost connection
     markDirty();
     renderInteriors();
     requestRender();
@@ -1948,7 +1955,10 @@
     b.addEventListener('click', () => { pickShape(b.dataset.v); prepareExport(); });
   });
   async function exportBlob() {
-    if (!state.interiorId && !state.camera) await window.WM_loadPhoto(scene());
+    if (!state.interiorId && !state.camera) {
+      await window.WM_loadPhoto(scene());
+      if (state.wallColor) await window.WM_loadWall(scene());
+    }
     return new Promise((res, rej) => {
       const c = renderExport(expShape, EXPORT_SCALE);
       c.toBlob((b) => (b ? res(b) : rej(new Error('Could not make the picture.'))), 'image/jpeg', 0.93);

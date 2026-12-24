@@ -496,7 +496,7 @@
       if (!L) return;
       const map = new Image();
       await new Promise((res, rej) => { map.onload = res; map.onerror = rej; map.src = L.map; });
-      sc.light = { map, shadow: L.shadow };
+      sc.light = { map, shadow: L.shadow, gain: L.gain };
     } catch (e) { lightFile = null; }
   }
   window.WM_loadPhoto = function (sc) {
@@ -519,26 +519,79 @@
     loading.set(sc.id, p);
     return p;
   };
-  function drawPhoto(sc, g, layer) {
+  /* Repainting the wall of a photo room.
+   * rooms/walls.js marks where the painted wall is (white = wall). Photo x light.gain is that spot with a white
+   * wall, so multiplying by the new colour keeps every shadow, sun patch and bit of texture. */
+  let wallsFile = null;
+  window.WM_loadWall = async function (sc) {
+    if (!sc.photo || sc.wallMask) return;
+    await window.WM_loadPhoto(sc);
+    wallsFile = wallsFile || loadScript('rooms/walls.js');
+    try {
+      await wallsFile;
+      const mask = new Image();
+      await new Promise((res, rej) => { mask.onload = res; mask.onerror = rej; mask.src = window.WM_ROOM_WALLS[sc.id]; });
+      if (!sc.light) throw new Error('no light data');
+      sc.wallMask = mask;
+    } catch (e) {
+      wallsFile = null;
+      throw new Error('Could not load the wall colours. Check your connection and try again.');
+    }
+  };
+  const paint = { key: '', out: null }; // the last repainted room
+  const base = { id: '', px: null, mask: null };
+  function paintedRoom(sc, color) {
+    const key = sc.id + color;
+    if (paint.key === key) return paint.out;
+    const w = sc.tall ? 1600 : 2400, h = sc.tall ? 2000 : 1500;
+    if (!paint.out) paint.out = document.createElement('canvas');
+    const c = paint.out;
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const g = c.getContext('2d', { willReadFrequently: true });
+    if (base.id !== sc.id) {
+      g.drawImage(sc.wallMask, 0, 0, w, h);
+      const m = g.getImageData(0, 0, w, h).data;
+      base.mask = new Uint8Array(w * h);
+      for (let i = 0; i < base.mask.length; i++) base.mask[i] = m[i * 4];
+      g.drawImage(sc.img, 0, 0, w, h);
+      base.px = g.getImageData(0, 0, w, h).data;
+      base.id = sc.id;
+    }
+    const out = g.createImageData(w, h), o = out.data, px = base.px, mask = base.mask;
+    const k = hexRgb(color).map((v, i) => v / 255 * sc.light.gain[i]);
+    o.set(px);
+    for (let i = 0, j = 0; i < mask.length; i++, j += 4) {
+      const a = mask[i] / 255;
+      if (!a) continue;
+      o[j] = px[j] * (1 - a + a * k[0]);
+      o[j + 1] = px[j + 1] * (1 - a + a * k[1]);
+      o[j + 2] = px[j + 2] * (1 - a + a * k[2]);
+    }
+    g.putImageData(out, 0, 0);
+    paint.key = key;
+    return c;
+  }
+  function drawPhoto(sc, g, layer, color) {
     const x = sc.tall ? 400 : 0, w = sc.tall ? 800 : W;
     if (!sc.img) {
       if (layer === 'back') { g.fillStyle = sc.wall[0]; g.fillRect(0, 0, W, H); } // shown while the photo loads
       return;
     }
-    if (layer === 'back') { g.drawImage(sc.img, x, 0, w, H); return; }
+    const pic = color && sc.wallMask ? paintedRoom(sc, color) : sc.img;
+    if (layer === 'back') { g.drawImage(pic, x, 0, w, H); return; }
     if (!sc.front) return;
     g.save();
     g.beginPath();
     sc.front.forEach((pts) => { pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); });
     g.clip('evenodd');
-    g.drawImage(sc.img, x, 0, w, H);
+    g.drawImage(pic, x, 0, w, H);
     g.restore();
   }
 
   window.WM_SCENES = PHOTO_ROOMS.concat(SCENES);
   window.WM_shade = shade;
   window.WM_drawScene = function (scene, g, layer, wallColor) {
-    if (scene.photo) { drawPhoto(scene, g, layer); return; }
+    if (scene.photo) { drawPhoto(scene, g, layer, wallColor); return; }
     wallOverride = wallColor || null;
     try { scene[layer](g); } finally { wallOverride = null; }
   };

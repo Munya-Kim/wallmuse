@@ -9,6 +9,7 @@ paper gets in that room. The app multiplies the artwork by this map, so art sits
 white  = the colour a sheet of white paper would have hanging in that spot, judged from white things in the picture
          (cushions, lamp shades, skirting boards).
 at     = 'art' when `white` is for the spot where art hangs by default, 'lit' when it is for the sunlit part of the wall.
+gain   = white / the wall's own colour, written for the Colors tab: photo x gain = the same spot with a white wall.
 shadow = the shadow a framed picture throws on the wall, in cm: x (minus = to the left), y (down), blur, and a = strength.
          Read from the shadows already in the picture.
 """
@@ -70,10 +71,11 @@ def main():
             lum = px.mean(1)
             ref = np.median(px[lum > np.percentile(lum, 80)], axis=0)
         light = np.clip(light / ref * np.array(cfg['white']), 0, 255)
+        gain = [round(float(v), 3) for v in np.array(cfg['white']) / ref]
         q = [cv2.IMWRITE_JPEG_QUALITY, 90, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444]
         out = cv2.imencode('.jpg', light[..., ::-1].astype(np.uint8), q)[1].tobytes()
         print(f"{r['id']:16} wall {ref.astype(int)}  map {len(out) // 1024} KB  clipped {(light.max(2) >= 255)[ok > 0].mean():.0%}")
-        lines.append(f"{json.dumps(r['id'])}: {{ shadow: {json.dumps(cfg['shadow'])}, map: 'data:image/jpeg;base64,{base64.b64encode(out).decode()}' }},")
+        lines.append(f"{json.dumps(r['id'])}: {{ shadow: {json.dumps(cfg['shadow'])}, gain: {gain}, map: 'data:image/jpeg;base64,{base64.b64encode(out).decode()}' }},")
     (ROOT / 'rooms/light.js').write_text(
         '/* How light falls on the wall of each photo room. Made by tools/make-light.py, so change the numbers there. */\n'
         'window.WM_ROOM_LIGHT = {\n' + '\n'.join(lines) + '\n};\n')

@@ -70,6 +70,31 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       if (!(await p.evaluate((id) => !!window.WM_SCENES.find((r) => r.id === id).light, photoRooms[i]))) errs.push(`${tag} check failed: ${photoRooms[i]} has its light map`);
       if (tag === 'iphone') await p.screenshot({ path: `${out}/${tag}-6-${photoRooms[i]}.png` });
     }
+    // paint every wall forest green: the wall must turn green while the picture's bottom edge (floor or furniture) stays as it was
+    for (let i = 0; i < photoRooms.length; i++) {
+      const res = await p.evaluate(async (id) => {
+        const sc = window.WM_SCENES.find((r) => r.id === id);
+        await window.WM_loadWall(sc);
+        const shot = (color) => {
+          const c = document.createElement('canvas'); c.width = 160; c.height = 100;
+          const g = c.getContext('2d'); g.scale(0.1, 0.1);
+          window.WM_drawScene(sc, g, 'back', color);
+          const mean = (x, y, w, h) => { // average colour of an area, so fine wood grain doesn't matter
+            const d = g.getImageData(x, y, w, h).data, m = [0, 0, 0];
+            d.forEach((v, k) => { if (k % 4 < 3) m[k % 4] += v / (w * h); });
+            return m;
+          };
+          return { wall: mean(Math.round((sc.artX || 800) / 10) - 2, Math.round(sc.artY / 10) - 2, 4, 4), floor: mean(42, 97, 30, 3) };
+        };
+        const a = shot(null), b = shot('#3a5a4d');
+        return b.wall[1] > b.wall[0] * 1.2 && b.wall[1] < a.wall[1] && a.floor.every((v, k) => Math.abs(v - b.floor[k]) < 4);
+      }, photoRooms[i]).catch((e) => e.message);
+      if (res !== true) errs.push(`${tag} check failed: ${photoRooms[i]} wall can be repainted (${res})`);
+    }
+    await p.click('[data-sub=colors]');
+    await p.evaluate(() => document.querySelectorAll('#wallColors .round-opt')[9].click()); await sleep(800);
+    await p.screenshot({ path: `${out}/${tag}-8-colors.png` });
+    await check('the picked wall colour is marked', () => document.querySelectorAll('#wallColors .round-opt')[9].classList.contains('on'));
     await check('a photo room can be exported', () => { try { document.getElementById('canvas').toDataURL(); return true; } catch (e) { return false; } });
     await p.click('#btnExport');
     const ready = await p.waitForFunction(() => document.getElementById('expPreview').naturalWidth > 0 && !document.getElementById('exportGo').disabled, { timeout: 15000 }).catch(() => null);

@@ -1907,6 +1907,7 @@
       b.addEventListener('click', () => {
         exp[key] = parse(b.dataset.v);
         document.querySelectorAll(`#${id} button`).forEach((x) => x.classList.toggle('on', x === b));
+        prepareExport();
       });
     });
   }
@@ -1917,44 +1918,78 @@
     if (!state.interiorId && !state.camera) await window.WM_loadPhoto(scene());
     return new Promise((res, rej) => {
       const c = renderExport(exp.shape, exp.scale);
-      c.toBlob((b) => (b ? res(b) : rej(new Error('Export failed'))), exp.format === 'png' ? 'image/png' : 'image/jpeg', 0.93);
+      c.toBlob((b) => (b ? res(b) : rej(new Error('Could not make the picture.'))), exp.format === 'png' ? 'image/png' : 'image/jpeg', 0.93);
     });
   }
   const fileName = () => (state.projectName.trim() || 'wallmuse-mockup').replace(/[\\/:*?"<>|]+/g, '-') + (exp.format === 'png' ? '.png' : '.jpg');
+  // The picture is made before any button is tapped: Safari only opens the share sheet
+  // straight after a tap, so there is no time to draw it then.
+  let expFile = null, expUrl = '', expRun = 0;
+  function dropExport() {
+    expRun++;
+    expFile = null;
+    $('expPreview').removeAttribute('src');
+    if (expUrl) URL.revokeObjectURL(expUrl);
+    expUrl = '';
+  }
+  async function prepareExport() {
+    dropExport();
+    const run = expRun;
+    $('exportGo').disabled = $('exportShare').disabled = true;
+    $('expHint').textContent = 'Getting your picture ready…';
+    try {
+      await new Promise((r) => setTimeout(r, 30)); // let the dialog show first
+      if (run !== expRun) return;
+      const blob = await exportBlob();
+      if (run !== expRun) return;
+      expFile = new File([blob], fileName(), { type: blob.type });
+      expUrl = URL.createObjectURL(blob);
+      $('expPreview').src = expUrl;
+      const canShare = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [expFile] }));
+      // on iPhone and iPad a download lands in Files, so the share sheet (Save Image) replaces it
+      const toPhotos = isIOS && canShare;
+      $('exportShare').hidden = !canShare;
+      $('exportShare').textContent = toPhotos ? 'Save to Photos' : 'Share';
+      $('exportShare').classList.toggle('primary', toPhotos);
+      $('exportGo').hidden = toPhotos;
+      $('exportGo').disabled = $('exportShare').disabled = false;
+      $('expHint').textContent = toPhotos ? 'Tap Save to Photos, then choose Save Image.'
+        : isIOS ? 'Touch and hold the picture, then choose Save to Photos.' : '';
+    } catch (err) {
+      if (run === expRun) $('expHint').textContent = 'Could not make the picture. Close this and try again.';
+    }
+  }
   $('btnExport').addEventListener('click', () => {
     if (!state.pieces.some((p) => p.artId)) { toast('Hang an artwork on the wall first.'); return; }
     exp.shape = viewKey;
     document.querySelectorAll('#expShape button').forEach((x) => { x.hidden = isTall() && x.dataset.v !== 'portrait'; });
     document.querySelectorAll('#expShape button').forEach((x) => x.classList.toggle('on', x.dataset.v === exp.shape));
-    const canShare = !!(navigator.canShare && navigator.share);
-    $('exportShare').hidden = !canShare;
-    $('exportShare').textContent = isIOS ? 'Save or share' : 'Share';
+    $('toast').classList.remove('show'); // a leftover hint would cover the picture
     $('exportModal').hidden = false;
+    prepareExport();
   });
   $('exportCancel').addEventListener('click', () => { $('exportModal').hidden = true; });
-  $('exportGo').addEventListener('click', async () => {
-    try {
-      const blob = await exportBlob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName();
-      document.body.append(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
-      $('exportModal').hidden = true;
-      toast(isIOS ? 'Image ready. Tip: "Save or share" saves straight to Photos.' : 'Image downloaded.');
-    } catch (err) { toast(err.message); }
+  $('exportGo').addEventListener('click', () => {
+    if (!expFile) return;
+    const a = document.createElement('a');
+    a.href = expUrl;
+    a.download = expFile.name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    $('exportModal').hidden = true;
+    toast('Picture downloaded.');
   });
   $('exportShare').addEventListener('click', async () => {
+    if (!expFile) return;
     try {
-      const blob = await exportBlob();
-      const file = new File([blob], fileName(), { type: blob.type });
-      if (!navigator.canShare({ files: [file] })) { toast('Sharing images is not supported here. Use Download.'); return; }
-      await navigator.share({ files: [file], title: state.projectName });
+      // only the file: a title or text can be saved as a second item
+      await navigator.share({ files: [expFile] });
       $('exportModal').hidden = true;
-    } catch (err) { if (err && err.name !== 'AbortError') toast('Could not share.'); }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return; // closed the share sheet
+      $('expHint').textContent = isIOS ? 'That did not open. Touch and hold the picture, then choose Save to Photos.' : 'Could not share. Use Download.';
+    }
   });
   ['projectsModal', 'exportModal', 'artModal'].forEach((id) => {
     $(id).addEventListener('click', (e) => { if (e.target.id === id) { $(id).hidden = true; if (id === 'artModal') refreshAll(); } });

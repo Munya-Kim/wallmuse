@@ -70,6 +70,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       if (tag === 'iphone') await p.screenshot({ path: `${out}/${tag}-6-${photoRooms[i]}.png` });
     }
     await check('a photo room can be exported', () => { try { document.getElementById('canvas').toDataURL(); return true; } catch (e) { return false; } });
+    await p.click('#btnExport');
+    const ready = await p.waitForFunction(() => document.getElementById('expPreview').naturalWidth > 0 && !document.getElementById('exportGo').disabled, { timeout: 15000 }).catch(() => null);
+    if (!ready) errs.push(`${tag} check failed: the finished picture shows in Save picture`);
+    await p.screenshot({ path: `${out}/${tag}-7-save.png` });
+    await p.click('#exportCancel');
     await p.click('[data-sub=views]');
     await p.evaluate(() => document.querySelector('[data-view=angled]').click()); await sleep(300);
     await p.screenshot({ path: `${out}/${tag}-4-angled.png` });

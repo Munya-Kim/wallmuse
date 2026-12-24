@@ -19,7 +19,7 @@ Your artworks, room photos and projects are stored on that device only.
 - **Frames**: No frame (with side colour: pick, image wrap, white, black), Gallery frames with mats, Float frames and Classic frames. Adjust frame width, mat and mat colour.
 - **Layouts**: single, side by side, stacked, three in a row, grids and salon walls. Change the space between pieces.
 - **AR button**: camera view that shows your art over your real wall (needs the web link, not the file).
-- **Export**: Wide, Square or Portrait image. On iPhone use **Save or share** to save it to Photos.
+- **Save picture**: Wide, Square or Portrait image. On iPhone and iPad tap **Save to Photos**, then **Save Image**. You can also touch and hold the picture in the dialog.
 - **Menu (☰)**: project name, Save project, My projects, New mockup, cm or inches.
 
 ## Files

@@ -129,7 +129,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
           return { wall: mean((sc.artX || 800) / 2 - 10, sc.artY / 2 - 10, 20, 20), floor: mean(210, 485, 150, 15) };
         };
         const a = shot(null), b = shot('#3a5a4d');
-        return b.wall[1] > b.wall[0] * 1.2 && b.wall[1] < a.wall[1] && a.floor.every((v, k) => Math.abs(v - b.floor[k]) < 4);
+        const changed = a.wall.some((v, k) => Math.abs(v - b.wall[k]) > 4); // not always darker: some rooms start with a dark wall
+        return b.wall[1] > b.wall[0] * 1.2 && changed && a.floor.every((v, k) => Math.abs(v - b.floor[k]) < 4);
       }, photoRooms[i]).catch((e) => e.message);
       if (res !== true) errs.push(`${tag} check failed: ${photoRooms[i]} wall can be repainted (${res})`);
     }

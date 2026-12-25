@@ -28,6 +28,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const artY = await p.evaluate(() => window.WM_SCENES[0].artY / 1000);
     const box = await (await p.$('#canvas')).boundingBox();
     await p.mouse.click(box.x + box.width / 2, box.y + box.height * artY); await sleep(200);
+    await check('the hint shows above the sheet, clear of the + spot', () => {
+      const t = document.getElementById('toast'), r = t.getBoundingClientRect();
+      const s = document.getElementById('sheet').getBoundingClientRect(), c = document.getElementById('canvas').getBoundingClientRect();
+      return t.classList.contains('show') && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight
+        && (r.bottom <= s.top || r.right <= s.left) && r.top > c.top + c.height * 0.8;
+    });
+    await p.screenshot({ path: `${out}/${tag}-1-hint.png` });
+    await p.click('#btnMenu'); await sleep(300);
+    await check('opening the menu hides the hint', () => !document.getElementById('toast').classList.contains('show'));
+    await p.click('#btnSave');
+    const saved = await p.waitForFunction(() => /saved/.test(document.getElementById('toast').textContent), { timeout: 5000 }).catch(() => null);
+    await sleep(300);
+    if (!saved) errs.push(`${tag} check failed: saving a project says so`);
+    await check('a message is fully on screen', () => { const r = document.getElementById('toast').getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; });
+    await p.screenshot({ path: `${out}/${tag}-1-saved.png` });
+    await p.evaluate(() => { document.getElementById('drawer').hidden = true; }); await sleep(100);
     await p.click('.art-card'); await sleep(900);
     const controlsInView = () => {
       const v = document.getElementById('sheetBody').getBoundingClientRect();

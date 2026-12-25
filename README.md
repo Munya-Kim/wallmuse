@@ -22,6 +22,7 @@ Your artworks, room photos and projects are stored on that device only.
 - **Layouts**: single, side by side, stacked, three in a row, grids and salon walls. Change the space between pieces.
 - **AR button**: camera view that shows your art over your real wall (needs the web link, not the file).
 - **Save picture**: Wide, Square or Portrait image. On iPhone and iPad tap **Save to Photos**, then **Save Image**. You can also touch and hold the picture in the dialog.
+- **Messages**: short tips and confirmations show at the bottom of the room picture, just above the controls, and go away when you open a window or the menu.
 - **Menu (☰)**: project name, Save project, My projects, New mockup.
 
 All sizes are in inches.

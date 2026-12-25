@@ -125,13 +125,25 @@
     return scene().artY;
   }
 
-  function toast(msg, ms) {
+  // Messages sit just above the sheet. Opening a dialog hides them, unless keep is set (for errors that must be seen);
+  // a message shown while a dialog is open goes to the bottom of the screen instead, clear of the dialog's title.
+  const dialogs = [...document.querySelectorAll('.modal, .drawer-wrap')];
+  const placeToast = () => $('toast').classList.toggle('over-dialog', dialogs.some((d) => !d.hidden));
+  function toast(msg, ms, keep) {
     const t = $('toast');
     t.textContent = msg;
+    placeToast();
     t.classList.add('show');
+    toast.keep = !!keep;
     clearTimeout(toast.t);
     toast.t = setTimeout(() => t.classList.remove('show'), ms || 2800);
   }
+  const dialogWatch = new MutationObserver((changes) => {
+    if (!$('toast').classList.contains('show')) return;
+    if (!toast.keep && changes.some((c) => !c.target.hidden)) $('toast').classList.remove('show');
+    else placeToast();
+  });
+  dialogs.forEach((d) => dialogWatch.observe(d, { attributes: true, attributeFilter: ['hidden'] }));
   function seeded(seed) {
     let s = 0;
     for (let i = 0; i < seed.length; i++) s = (s * 31 + seed.charCodeAt(i)) >>> 0;
@@ -322,7 +334,7 @@
     buildArt(a);
     if (!a.widthCm) a.widthCm = defaultWidthFor(a, fromIn(20));
     library.unshift(a);
-    try { await DB.put('artworks', artRecord(a)); } catch (e) { toast('Could not store the artwork: ' + e.message); }
+    try { await DB.put('artworks', artRecord(a)); } catch (e) { toast('Could not store the artwork: ' + e.message, 4500, true); }
     return a;
   }
   function nextArtName() {
@@ -1200,7 +1212,7 @@
         placeArt(a.id);
         if (files.length === 1) { setTab('artwork'); openArtModal(a, true); }
       } catch (err) {
-        toast(err.message || 'Could not add that image.');
+        toast(err.message || 'Could not add that image.', 4500, true);
       }
     }
     if (files.length > 1) setTab('artwork');
@@ -2208,7 +2220,6 @@
     if (!state.pieces.some((p) => p.artId)) { toast('Hang an artwork on the wall first.'); return; }
     $('expShapeRow').hidden = isTall(); // tall rooms only come out as Portrait
     pickShape(viewKey);
-    $('toast').classList.remove('show'); // a leftover hint would cover the picture
     $('exportModal').hidden = false;
     prepareExport();
   });

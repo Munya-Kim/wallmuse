@@ -14,7 +14,7 @@ Your artworks, room photos and projects are stored on that device only.
 - **Artwork**: your library of artworks with their sizes. Tap a + spot on the wall, then tap an artwork to hang it there. Tap ⋮ to rename, resize, crop or delete. Select a piece on the wall and its size, tilt and other controls come into view; tap the Artwork tab again to go back to the library.
 - **Room light**: in the built-in rooms your art takes on the light of the wall behind it (sun patches, dim corners, warm lamps), and its shadow falls the same way as the room's own shadows. Turn it off for a piece with the Room light switch to see its exact colours.
 - **Straighten**: for a photo taken at an angle, tap Straighten in the crop window and drag the four dots onto the corners of the artwork. It comes out flat, in its real proportions.
-- **Interiors**: pick a room (All, My interiors, Favorites). "≈ ... cm" is the estimated size of the wall in the picture. Tap the heart to favourite. Add your own room photo. Under it:
+- **Interiors**: pick a room (All, My interiors, Favorites). "≈ ... in" is the estimated size of the wall in the picture. Tap the heart to favourite. Add your own room photo. Under it:
   - **Views**: Straight or Angled. The 3D rooms (the first ones in the list) have a real second view from the side.
   - **Colors**: repaint the wall in any built-in room. Shadows, sun patches and wall texture stay. Not available on your own room photos.
   - **Scale**: how wide the wall is, so sizes are true to life.
@@ -22,7 +22,9 @@ Your artworks, room photos and projects are stored on that device only.
 - **Layouts**: single, side by side, stacked, three in a row, grids and salon walls. Change the space between pieces.
 - **AR button**: camera view that shows your art over your real wall (needs the web link, not the file).
 - **Save picture**: Wide, Square or Portrait image. On iPhone and iPad tap **Save to Photos**, then **Save Image**. You can also touch and hold the picture in the dialog.
-- **Menu (☰)**: project name, Save project, My projects, New mockup, cm or inches.
+- **Menu (☰)**: project name, Save project, My projects, New mockup.
+
+All sizes are in inches.
 
 ## Files
 - `index.html`, `styles.css`, `app.js`: the app

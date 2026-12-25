@@ -3,7 +3,7 @@
   'use strict';
 
   const W = 1600, H = 1000;
-  const CM_PER_IN = 2.54;
+  const CM_PER_IN = 2.54; // people only ever see inches; sizes are stored in cm, so older projects keep opening
   const $ = (id) => document.getElementById(id);
   const SCENES = window.WM_SCENES;
   const shade = window.WM_shade;
@@ -23,17 +23,17 @@
   };
   const FRAMES = [
     { id: 'none', cat: 'none', label: 'No frame', depth: 3.8 },
-    { id: 'g-black', cat: 'gallery', label: 'Black', color: 'black', width: 2, mat: 5, depth: 2.5 },
-    { id: 'g-white', cat: 'gallery', label: 'White', color: 'white', width: 2, mat: 5, depth: 2.5 },
-    { id: 'g-oak', cat: 'gallery', label: 'Oak', color: 'oak', width: 2.2, mat: 5, depth: 2.5 },
-    { id: 'g-walnut', cat: 'gallery', label: 'Walnut', color: 'walnut', width: 2.2, mat: 5, depth: 2.5 },
-    { id: 'f-black', cat: 'float', label: 'Black float', color: 'black', width: 1.2, gap: 1, depth: 3.5 },
-    { id: 'f-white', cat: 'float', label: 'White float', color: 'white', width: 1.2, gap: 1, depth: 3.5 },
-    { id: 'f-oak', cat: 'float', label: 'Oak float', color: 'oak', width: 1.2, gap: 1, depth: 3.5 },
-    { id: 'f-brass', cat: 'float', label: 'Brass float', color: 'brass', width: 1, gap: 1, depth: 3.5 },
-    { id: 'c-gold', cat: 'classic', label: 'Gold', color: 'gold', width: 6, mat: 0, depth: 4.5 },
-    { id: 'c-silver', cat: 'classic', label: 'Silver', color: 'silver', width: 6, mat: 0, depth: 4.5 },
-    { id: 'c-walnut', cat: 'classic', label: 'Walnut', color: 'walnut', width: 5, mat: 6, depth: 4 },
+    { id: 'g-black', cat: 'gallery', label: 'Black', color: 'black', width: 0.75 * CM_PER_IN, mat: 2 * CM_PER_IN, depth: 2.5 },
+    { id: 'g-white', cat: 'gallery', label: 'White', color: 'white', width: 0.75 * CM_PER_IN, mat: 2 * CM_PER_IN, depth: 2.5 },
+    { id: 'g-oak', cat: 'gallery', label: 'Oak', color: 'oak', width: 0.75 * CM_PER_IN, mat: 2 * CM_PER_IN, depth: 2.5 },
+    { id: 'g-walnut', cat: 'gallery', label: 'Walnut', color: 'walnut', width: 0.75 * CM_PER_IN, mat: 2 * CM_PER_IN, depth: 2.5 },
+    { id: 'f-black', cat: 'float', label: 'Black float', color: 'black', width: 0.5 * CM_PER_IN, gap: 1, depth: 3.5 },
+    { id: 'f-white', cat: 'float', label: 'White float', color: 'white', width: 0.5 * CM_PER_IN, gap: 1, depth: 3.5 },
+    { id: 'f-oak', cat: 'float', label: 'Oak float', color: 'oak', width: 0.5 * CM_PER_IN, gap: 1, depth: 3.5 },
+    { id: 'f-brass', cat: 'float', label: 'Brass float', color: 'brass', width: 0.5 * CM_PER_IN, gap: 1, depth: 3.5 },
+    { id: 'c-gold', cat: 'classic', label: 'Gold', color: 'gold', width: 2.5 * CM_PER_IN, mat: 0, depth: 4.5 },
+    { id: 'c-silver', cat: 'classic', label: 'Silver', color: 'silver', width: 2.5 * CM_PER_IN, mat: 0, depth: 4.5 },
+    { id: 'c-walnut', cat: 'classic', label: 'Walnut', color: 'walnut', width: 2 * CM_PER_IN, mat: 2.5 * CM_PER_IN, depth: 4 },
   ];
   const frameDef = (id) => FRAMES.find((f) => f.id === id) || FRAMES[0];
   const FRAME_FILTERS = [['all', 'All'], ['gallery', 'Gallery'], ['float', 'Float'], ['classic', 'Classic']];
@@ -45,17 +45,17 @@
   ];
   const INTERIOR_FILTERS = [['all', 'All'], ['mine', 'My interiors'], ['favorites', 'Favorites']];
   const RATIOS = [['Free', 0], ['1:1', 1], ['4:5', 4 / 5], ['5:4', 5 / 4], ['3:4', 3 / 4], ['4:3', 4 / 3], ['2:3', 2 / 3], ['3:2', 3 / 2], ['16:9', 16 / 9]];
-  // Layouts are columns of [width, height] spots in cm, placed left to right.
+  // Layouts are columns of [width, height] spots in inches, placed left to right.
   const LAYOUTS = [
-    { id: 'single', cols: [[[50, 60]]] },
-    { id: 'pair', cols: [[[40, 50]], [[40, 50]]] },
-    { id: 'stack', cols: [[[45, 32], [45, 32]]] },
-    { id: 'trio', cols: [[[35, 45]], [[35, 45]], [[35, 45]]] },
-    { id: 'tall3', cols: [[[28, 70]], [[28, 70]], [[28, 70]]] },
-    { id: 'grid4', cols: [[[35, 35], [35, 35]], [[35, 35], [35, 35]]] },
-    { id: 'salon', cols: [[[55, 70]], [[30, 31], [30, 31]]] },
-    { id: 'salon5', cols: [[[25, 30], [25, 30]], [[50, 65]], [[25, 30], [25, 30]]] },
-    { id: 'grid6', cols: [[[28, 28], [28, 28]], [[28, 28], [28, 28]], [[28, 28], [28, 28]]] },
+    { id: 'single', cols: [[[20, 24]]] },
+    { id: 'pair', cols: [[[16, 20]], [[16, 20]]] },
+    { id: 'stack', cols: [[[18, 12], [18, 12]]] },
+    { id: 'trio', cols: [[[14, 18]], [[14, 18]], [[14, 18]]] },
+    { id: 'tall3', cols: [[[11, 28]], [[11, 28]], [[11, 28]]] },
+    { id: 'grid4', cols: [[[14, 14], [14, 14]], [[14, 14], [14, 14]]] },
+    { id: 'salon', cols: [[[22, 28]], [[12, 12.5], [12, 12.5]]] },
+    { id: 'salon5', cols: [[[10, 12], [10, 12]], [[20, 26]], [[10, 12], [10, 12]]] },
+    { id: 'grid6', cols: [[[11, 11], [11, 11]], [[11, 11], [11, 11]], [[11, 11], [11, 11]]] },
   ];
   const VIEWS = {
     wide: { x: 0, y: 0, w: 1600, h: 1000 },
@@ -75,12 +75,11 @@
     wallWidthCm: SCENES[0].wallWidthCm,
     pieces: [],
     selectedId: null,
-    unit: 'cm',
     projectId: null,
     projectName: 'Untitled mockup',
     layoutId: null,
     layoutMoved: false,
-    gapCm: 8,
+    gapCm: 3 * CM_PER_IN,
     camera: false,
     tab: 'artwork',
     interiorFilter: 'all',
@@ -97,11 +96,10 @@
   /* ---------------- helpers ---------------- */
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const ppcm = () => W / state.wallWidthCm;
-  const toUnit = (cm) => (state.unit === 'cm' ? cm : cm / CM_PER_IN);
-  const fromUnit = (v) => (state.unit === 'cm' ? v : v * CM_PER_IN);
-  const round1 = (v) => Math.round(v * 10) / 10;
-  const fmt = (cm) => String(round1(toUnit(cm)));
-  const fmtWH = (w, h) => `${fmt(w)} x ${fmt(h)} ${state.unit}`;
+  const toIn = (cm) => cm / CM_PER_IN;
+  const fromIn = (v) => v * CM_PER_IN;
+  const fmt = (cm) => String(Math.round(toIn(cm) * 100) / 100); // two decimals, so quarter inches show exactly
+  const fmtWH = (w, h) => `${fmt(w)} x ${fmt(h)} in`;
   const scene = () => SCENES.find((s) => s.id === state.sceneId) || SCENES[0];
   // tall rooms fill the middle 800 of the 1600 units, so half of the full width is in view
   const isTall = () => !state.interiorId && !state.camera && !!scene().tall;
@@ -206,7 +204,7 @@
   function snapshot() {
     return {
       sceneId: state.sceneId, interiorId: state.interiorId, wallColor: state.wallColor, view: state.view,
-      wallWidthCm: state.wallWidthCm, unit: state.unit, projectId: state.projectId, projectName: state.projectName,
+      wallWidthCm: state.wallWidthCm, projectId: state.projectId, projectName: state.projectName,
       layoutId: state.layoutId, layoutMoved: state.layoutMoved, gapCm: state.gapCm,
       pieces: state.pieces.map((p) => ({
         id: p.id, artId: p.artId || null, wCm: p.wCm, hCm: p.hCm, x: p.x, y: p.y, frame: p.frame, frameCm: p.frameCm,
@@ -222,12 +220,11 @@
     state.wallColor = s.wallColor || null;
     state.view = s.view === 'angled' ? 'angled' : 'straight';
     state.wallWidthCm = s.wallWidthCm || scene().wallWidthCm;
-    state.unit = s.unit === 'in' ? 'in' : 'cm';
     state.projectId = s.projectId || null;
     state.projectName = s.projectName || 'Untitled mockup';
     state.layoutId = s.layoutId || null;
     state.layoutMoved = !!s.layoutMoved;
-    state.gapCm = s.gapCm || 8;
+    state.gapCm = s.gapCm || fromIn(3);
     state.pieces = (s.pieces || []).map((p) => makePiece(Object.assign({}, p, { artId: p.artId && artById(p.artId) ? p.artId : null })));
     state.selectedId = null;
     if (!known && !state.interiorId) { // the room was taken out of the app: hang the art in the first room
@@ -324,7 +321,7 @@
     } catch (e) { a.edge = '#888888'; }
   }
   async function hydrateArt(rec) {
-    const a = Object.assign({ rotation: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, widthCm: 50, name: 'Artwork', created: Date.now() }, rec);
+    const a = Object.assign({ rotation: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, widthCm: fromIn(20), name: 'Artwork', created: Date.now() }, rec);
     a.img = await loadImage(a.src);
     buildArt(a);
     return a;
@@ -335,7 +332,7 @@
   async function addArtwork(src, img, opts) {
     const a = Object.assign({ id: newId('a'), name: nextArtName(), src, img, rotation: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, created: Date.now() }, opts || {});
     buildArt(a);
-    if (!a.widthCm) a.widthCm = defaultWidthFor(a, 50);
+    if (!a.widthCm) a.widthCm = defaultWidthFor(a, fromIn(20));
     library.unshift(a);
     try { await DB.put('artworks', artRecord(a)); } catch (e) { toast('Could not store the artwork: ' + e.message, 4500, true); }
     return a;
@@ -349,8 +346,8 @@
   /* ---------------- pieces ---------------- */
   function makePiece(opts) {
     return Object.assign({
-      id: newId('p'), artId: null, wCm: 35, hCm: 35, x: artX(), y: artY(),
-      frame: 'none', frameCm: 2, matCm: 0, matColor: MAT_COLORS[0], sideColor: 'wrap', tilt: 0, shadow: true, light: true,
+      id: newId('p'), artId: null, wCm: fromIn(14), hCm: fromIn(14), x: artX(), y: artY(),
+      frame: 'none', frameCm: fromIn(0.75), matCm: 0, matColor: MAT_COLORS[0], sideColor: 'wrap', tilt: 0, shadow: true, light: true,
     }, opts || {});
   }
   function styleFrom(p) {
@@ -904,7 +901,7 @@
   }
   function scaleSize(p, start, ratio) {
     const a = artOf(p);
-    if (a) { a.widthCm = clamp(start.w * ratio, 3, 600); persistArt(a); }
+    if (a) { a.widthCm = fromIn(clamp(Math.round(toIn(start.w * ratio) * 4) / 4, 1.25, 236)); persistArt(a); } // quarter inch steps
     else { p.wCm = clamp(start.w * ratio, 3, 600); p.hCm = clamp(start.h * ratio, 3, 600); }
   }
 
@@ -1097,7 +1094,6 @@
     $('selTitle').textContent = a ? a.name : 'Empty spot';
     $('selSub').textContent = `${fmtWH(s.w, s.h)} · ${frameDef(p.frame).label}`;
     $('btnEditArt').hidden = !a;
-    document.querySelectorAll('.unit-label').forEach((x) => { x.textContent = `(${state.unit})`; });
     updateSizeFields();
     $('tilt').value = p.tilt;
     $('tiltVal').textContent = `${p.tilt}°`;
@@ -1129,8 +1125,8 @@
     markDirty();
     requestRender();
   }
-  $('wInput').addEventListener('input', (e) => { const v = parseFloat(e.target.value); const p = selected(); if (p && v > 0) { setSize(p, fromUnit(v), null); updateSizeFields('w'); } });
-  $('hInput').addEventListener('input', (e) => { const v = parseFloat(e.target.value); const p = selected(); if (p && v > 0) { setSize(p, null, fromUnit(v)); updateSizeFields('h'); } });
+  $('wInput').addEventListener('input', (e) => { const v = parseFloat(e.target.value); const p = selected(); if (p && v > 0) { setSize(p, fromIn(v), null); updateSizeFields('w'); } });
+  $('hInput').addEventListener('input', (e) => { const v = parseFloat(e.target.value); const p = selected(); if (p && v > 0) { setSize(p, null, fromIn(v)); updateSizeFields('h'); } });
   ['wInput', 'hInput'].forEach((id) => $(id).addEventListener('change', () => { updateSizeFields(); renderLibrary(); }));
   function withSel(fn) {
     const p = selected();
@@ -1230,7 +1226,6 @@
     modalArt = a;
     $('artTitle').textContent = isNew ? 'How big is it?' : 'Artwork details';
     $('artName').value = a.name;
-    document.querySelectorAll('.unit-label').forEach((x) => { x.textContent = `(${state.unit})`; });
     fillArtModal();
     $('artSizeHint').textContent = a.quad
       ? 'Enter the real size of the artwork. The shape was worked out from the corners you placed, so correct the height if it is a little off.'
@@ -1254,18 +1249,18 @@
     requestRender();
   }
   $('artName').addEventListener('input', (e) => { modalArt.name = e.target.value.slice(0, 40) || 'Artwork'; persistArt(modalArt); });
-  $('artW').addEventListener('input', (e) => { const v = parseFloat(e.target.value); if (v > 0) { modalArt.widthCm = clamp(fromUnit(v), 1, 1000); fillArtModal('w'); artChanged(); } });
+  $('artW').addEventListener('input', (e) => { const v = parseFloat(e.target.value); if (v > 0) { modalArt.widthCm = clamp(fromIn(v), 1, 1000); fillArtModal('w'); artChanged(); } });
   // A straightened photo's shape is an estimate, so its height can be corrected without changing the width.
   $('artH').addEventListener('change', (e) => {
     const a = modalArt, v = parseFloat(e.target.value);
     if (!a.quad || !(v > 0)) return;
-    const ratio = clamp(a.widthCm / fromUnit(v), 0.1, 10);
+    const ratio = clamp(a.widthCm / fromIn(v), 0.1, 10);
     a.quadRatio = ratio * a.crop.h / a.crop.w;
     buildArt(a);
     fillArtModal('h');
     artChanged();
   });
-  $('artH').addEventListener('input', (e) => { if (modalArt.quad) return; const v = parseFloat(e.target.value); if (v > 0) { modalArt.widthCm = clamp(fromUnit(v) * modalArt.art.width / modalArt.art.height, 1, 1000); fillArtModal('h'); artChanged(); } });
+  $('artH').addEventListener('input', (e) => { if (modalArt.quad) return; const v = parseFloat(e.target.value); if (v > 0) { modalArt.widthCm = clamp(fromIn(v) * modalArt.art.width / modalArt.art.height, 1, 1000); fillArtModal('h'); artChanged(); } });
   $('artDone').addEventListener('click', () => {
     clearTimeout(modalArt._t); // save now: the app may be closed straight after
     DB.put('artworks', artRecord(modalArt)).catch(() => {});
@@ -1479,21 +1474,18 @@
 
   // Photo room wall sizes are estimates, so they say "about". 3D rooms are built to size.
   function wallDims(sc) {
-    const n = (cm) => (state.unit === 'cm' ? Math.round(cm) : round1(cm / CM_PER_IN / 12));
-    return `${sc.quad ? '' : '≈ '}${n(sc.wallCm[0])} x ${n(sc.wallCm[1])} ${state.unit === 'cm' ? 'cm' : 'ft'}`;
+    return `${sc.quad ? '' : '≈ '}${Math.round(toIn(sc.wallCm[0]))} x ${Math.round(toIn(sc.wallCm[1]))} in`;
   }
   function updateWallWidthUI() {
     const sc = scene(), photo = !state.interiorId && !state.camera && sc.photo;
     $('roomDims').hidden = !photo;
     if (photo) $('roomDims').textContent = `${sc.name}: the wall you can see is ${wallDims(sc)} (width x height). ${sc.sizeNote}${sc.credit ? ` Picture: ${sc.credit}.` : ''}`;
     const seen = state.wallWidthCm * (isTall() ? 0.5 : 1);
-    $('wallWidth').value = state.wallWidthCm;
-    $('wallWidthVal').textContent = state.unit === 'cm'
-      ? `${Math.round(seen)} cm`
-      : `${round1(seen / CM_PER_IN / 12)} ft`;
+    $('wallWidth').value = toIn(state.wallWidthCm);
+    $('wallWidthVal').textContent = `${Math.round(toIn(seen))} in`;
   }
   $('wallWidth').addEventListener('input', (e) => {
-    state.wallWidthCm = Number(e.target.value);
+    state.wallWidthCm = fromIn(Number(e.target.value));
     const it = interior();
     if (it) {
       it.wallWidthCm = state.wallWidthCm;
@@ -1557,12 +1549,12 @@
     if (!p) return;
     renderSideColors(p);
     $('frameWidthField').hidden = f.cat === 'none';
-    $('frameWidth').value = p.frameCm;
-    $('frameWidthVal').textContent = `${fmt(p.frameCm)} ${state.unit}`;
+    $('frameWidth').value = toIn(p.frameCm);
+    $('frameWidthVal').textContent = `${fmt(p.frameCm)} in`;
     const matOk = f.cat === 'gallery' || f.cat === 'classic';
     $('matField').hidden = !matOk;
-    $('matWidth').value = p.matCm;
-    $('matWidthVal').textContent = p.matCm ? `${fmt(p.matCm)} ${state.unit}` : 'None';
+    $('matWidth').value = toIn(p.matCm);
+    $('matWidthVal').textContent = p.matCm ? `${fmt(p.matCm)} in` : 'None';
     const mc = $('matColors');
     mc.textContent = '';
     MAT_COLORS.forEach((col) => {
@@ -1570,7 +1562,7 @@
       const i = el('i'); i.style.background = col;
       b.append(i);
       b.setAttribute('aria-label', 'Mat colour');
-      b.addEventListener('click', () => frameTargets().forEach((q) => { q.matColor = col; if (!q.matCm) q.matCm = 5; }) || afterFrameChange());
+      b.addEventListener('click', () => frameTargets().forEach((q) => { q.matColor = col; if (!q.matCm) q.matCm = fromIn(2); }) || afterFrameChange());
       mc.append(b);
     });
   }
@@ -1600,8 +1592,8 @@
     afterFrameChange();
     toast('Frame applied to every artwork.');
   });
-  $('frameWidth').addEventListener('input', (e) => { frameTargets().forEach((p) => { p.frameCm = Number(e.target.value); }); afterFrameChange(); });
-  $('matWidth').addEventListener('input', (e) => { frameTargets().forEach((p) => { p.matCm = Number(e.target.value); }); afterFrameChange(); });
+  $('frameWidth').addEventListener('input', (e) => { frameTargets().forEach((p) => { p.frameCm = fromIn(Number(e.target.value)); }); afterFrameChange(); });
+  $('matWidth').addEventListener('input', (e) => { frameTargets().forEach((p) => { p.matCm = fromIn(Number(e.target.value)); }); afterFrameChange(); });
 
   function renderSideColors(p) {
     const box = $('sideColors');
@@ -1643,7 +1635,7 @@
     c.width = 236; c.height = 236;
     const g = c.getContext('2d');
     g.fillStyle = '#2a2c32'; g.fillRect(0, 0, 236, 236);
-    const gap = 8;
+    const gap = 3;
     const colW = L.cols.map((col) => Math.max(...col.map((s) => s[0])));
     const colH = L.cols.map((col) => col.reduce((t, s) => t + s[1], 0) + gap * (col.length - 1));
     const totW = colW.reduce((t, v) => t + v, 0) + gap * (L.cols.length - 1);
@@ -1673,14 +1665,14 @@
       b.addEventListener('click', () => applyLayout(L));
       box.append(b);
     });
-    $('gapRange').value = state.gapCm;
-    $('gapVal').textContent = `${fmt(state.gapCm)} ${state.unit}`;
+    $('gapRange').value = toIn(state.gapCm);
+    $('gapVal').textContent = `${fmt(state.gapCm)} in`;
   }
   function applyLayout(L) {
     const arts = state.pieces.filter((p) => p.artId).map((p) => p.artId);
     const style = styleFrom(selected() || state.pieces[0]);
     const spots = L.cols.flat();
-    state.pieces = spots.map(([w, h], i) => makePiece(Object.assign({}, style, { wCm: w, hCm: h, artId: arts[i] || null })));
+    state.pieces = spots.map(([w, h], i) => makePiece(Object.assign({}, style, { wCm: fromIn(w), hCm: fromIn(h), artId: arts[i] || null })));
     state.layoutId = L.id;
     state.layoutMoved = false;
     state.selectedId = null;
@@ -1717,8 +1709,8 @@
     if (L && L.cols.flat().length === state.pieces.length) arrange(L);
   }
   $('gapRange').addEventListener('input', (e) => {
-    state.gapCm = Number(e.target.value);
-    $('gapVal').textContent = `${fmt(state.gapCm)} ${state.unit}`;
+    state.gapCm = fromIn(Number(e.target.value));
+    $('gapVal').textContent = `${fmt(state.gapCm)} in`;
     const L = LAYOUTS.find((l) => l.id === state.layoutId);
     if (L && L.cols.flat().length === state.pieces.length) { arrange(L); state.layoutMoved = false; }
     markDirty();
@@ -2046,11 +2038,6 @@
   $('btnMenuClose').addEventListener('click', () => { $('drawer').hidden = true; });
   $('drawer').addEventListener('click', (e) => { if (e.target.id === 'drawer') $('drawer').hidden = true; });
   $('projectName').addEventListener('input', (e) => { state.projectName = e.target.value; markDirty(); });
-  document.querySelectorAll('#unitToggle button').forEach((b) => b.addEventListener('click', () => {
-    state.unit = b.dataset.unit;
-    markDirty();
-    refreshAll();
-  }));
 
   async function saveProject() {
     try {
@@ -2159,7 +2146,7 @@
       pieces: [], selectedId: null, projectId: null, projectName: 'Untitled mockup', interiorId: null, wallColor: null,
       view: 'straight', sceneId: SCENES[0].id, wallWidthCm: SCENES[0].wallWidthCm, layoutId: 'single', layoutMoved: false,
     });
-    state.pieces = [makePiece({ wCm: 35, hCm: 35 })];
+    state.pieces = [makePiece({ wCm: fromIn(14), hCm: fromIn(14) })];
     markDirty();
     dirty = false;
     $('saveState').textContent = '';
@@ -2309,15 +2296,14 @@
     const s1 = samplePainting('dawn', ['#f3e3c7', '#e9a23b', '#c8553d', '#2f4a40', '#7c9a86']);
     const s2 = sampleBlocks('blocks', ['#efe7da', '#e07a5f', '#3d405b', '#81b29a', '#f2cc8f', '#1f2233']);
     const i2 = await loadImage(s2);
-    await addArtwork(s2, i2, { name: 'Sample: Shapes', widthCm: 40 });
+    await addArtwork(s2, i2, { name: 'Sample: Shapes', widthCm: fromIn(16) });
     const i1 = await loadImage(s1);
-    await addArtwork(s1, i1, { name: 'Sample: Dawn', widthCm: 40 });
+    await addArtwork(s1, i1, { name: 'Sample: Dawn', widthCm: fromIn(16) });
   }
 
   /* ---------------- refresh & start ---------------- */
   function refreshPanels() { renderTab(); }
   function refreshAll() {
-    document.querySelectorAll('#unitToggle button').forEach((x) => x.classList.toggle('on', x.dataset.unit === state.unit));
     renderTab();
     requestRender();
   }
@@ -2344,7 +2330,7 @@
       localStorage.setItem('wm_seeded', '1');
     }
     if (sess) applySnapshot(sess);
-    if (!state.pieces.length) { state.pieces = [makePiece({ wCm: 35, hCm: 35 })]; state.layoutId = 'single'; }
+    if (!state.pieces.length) { state.pieces = [makePiece({ wCm: fromIn(14), hCm: fromIn(14) })]; state.layoutId = 'single'; }
     $('projectName').value = state.projectName;
     setTab('artwork');
     fitStage();

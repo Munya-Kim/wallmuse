@@ -12,17 +12,17 @@ SRC = pathlib.Path(sys.argv[1])
 # artX, artY = where art hangs by default (1600 x 1000 units, tall rooms fill 400 to 1200)
 # shadow = what a framed picture throws on the wall, in cm: sun from the left, so to the right and down
 ROOMS = [
-    dict(id='arc-lamp-sofa', name='Arc lamp sofa', artX=800, artY=270, shadow=dict(x=2.4, y=2.4, blur=5, a=.28), note='The sofa is 180 cm wide.'),
-    dict(id='brown-lounge', name='Brown lounge', artX=690, artY=330, shadow=dict(x=2.4, y=2.6, blur=5, a=.42), note='The table is 54 cm wide and 44 cm tall.'),
-    dict(id='twin-lamps', name='Twin lamps', artX=800, artY=290, shadow=dict(x=0, y=3.2, blur=6, a=.3), note='The sofa is 162 cm wide.'),
+    dict(id='arc-lamp-sofa', name='Arc lamp sofa', artX=800, artY=270, shadow=dict(x=2.4, y=2.4, blur=5, a=.28), note='The sofa is 71 inches wide.'),
+    dict(id='brown-lounge', name='Brown lounge', artX=690, artY=330, shadow=dict(x=2.4, y=2.6, blur=5, a=.42), note='The table is 21 inches wide and 17 inches tall.'),
+    dict(id='twin-lamps', name='Twin lamps', artX=800, artY=290, shadow=dict(x=0, y=3.2, blur=6, a=.3), note='The sofa is 64 inches wide.'),
 ]
 # Finished rooms that are not in the app. Move one up to ROOMS to add it.
 HELD_BACK = [
-    dict(id='scanned-sofa', name='Scanned sofa', artY=235, shadow=dict(x=3.2, y=2.2, blur=2.6, a=.34), note='The sofa is 250 cm wide.'),
-    dict(id='linen-sofa', name='Linen sofa', artY=235, shadow=dict(x=3.2, y=2.2, blur=2.6, a=.34), note='The sofa is 250 cm wide.'),
-    dict(id='stone-console', name='Stone console', artX=745, artY=235, shadow=dict(x=3.2, y=2.2, blur=2.6, a=.34), note='The console is 150 cm wide and 78 cm tall.'),
-    dict(id='calm-bedroom', name='Calm bedroom', artX=745, artY=270, shadow=dict(x=2.6, y=2.2, blur=4, a=.3), note='The headboard is 184 cm wide.'),
-    dict(id='reading-corner', name='Reading corner', artX=810, artY=245, shadow=dict(x=3.2, y=2.2, blur=2.6, a=.36), note='The chair is 86 cm wide.'),
+    dict(id='scanned-sofa', name='Scanned sofa', artY=235, shadow=dict(x=3.2, y=2.2, blur=2.6, a=.34), note='The sofa is 98 inches wide.'),
+    dict(id='linen-sofa', name='Linen sofa', artY=235, shadow=dict(x=3.2, y=2.2, blur=2.6, a=.34), note='The sofa is 98 inches wide.'),
+    dict(id='stone-console', name='Stone console', artX=745, artY=235, shadow=dict(x=3.2, y=2.2, blur=2.6, a=.34), note='The console is 59 inches wide and 31 inches tall.'),
+    dict(id='calm-bedroom', name='Calm bedroom', artX=745, artY=270, shadow=dict(x=2.6, y=2.2, blur=4, a=.3), note='The headboard is 72 inches wide.'),
+    dict(id='reading-corner', name='Reading corner', artX=810, artY=245, shadow=dict(x=3.2, y=2.2, blur=2.6, a=.36), note='The chair is 34 inches wide.'),
 ]
 url = lambda kind, b: f'data:image/{kind};base64,{base64.b64encode(b).decode()}'
 jpg = lambda im, q=88: url('jpeg', cv2.imencode('.jpg', im, [cv2.IMWRITE_JPEG_QUALITY, q, cv2.IMWRITE_JPEG_PROGRESSIVE, 1, cv2.IMWRITE_JPEG_OPTIMIZE, 1])[1].tobytes())

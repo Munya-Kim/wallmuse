@@ -9,12 +9,13 @@ When an item ships, tick it and add the date. Batsi can reorder, add or delete l
 - [x] (2026-12-24) Room light and shadow on the art in every built-in room, with a Room light switch per piece
 - [x] (2026-12-24) Wall colours for the photo rooms
 - [x] (2026-12-24) Straighten artwork photos by dragging their four corners
+- [x] (2026-12-25) Inches everywhere: no centimetres in the app
 - [x] (2026-12-25) Hints and messages show above the sheet instead of over the wall, and hide when a dialog opens (UX-REVIEW.md item 5)
 - [ ] Bigger wall on iPhone: bottom panel starts short (tabs plus one row) and swipes up to expand, down to collapse (UX-REVIEW.md item 9, approved by Batsi 2026-12-21)
 - [ ] Undo and redo (buttons in the top bar plus Ctrl+Z / Ctrl+Shift+Z) for moves, resizes, frames, layouts and room changes
 - [ ] Snap and alignment guides while dragging (wall centre, centre lines of other pieces, equal spacing, level tops)
-- [ ] Hanging-height helper: show the height of the artwork centre from the floor (gallery standard 145 cm / 57 in) with a "Set to eye level" button
-- [ ] Print size presets in the size editor (A4, A3, A2, 8x10, 11x14, 16x20, 18x24, 24x36 in)
+- [ ] Hanging-height helper: show the height of the artwork centre from the floor (gallery standard 57 in) with a "Set to eye level" button
+- [ ] Print size presets in the size editor (in inches only: 8x10, 11x14, 16x20, 18x24, 24x36)
 - [ ] Works offline once added to the Home Screen (service worker caching the app files)
 - [ ] Artwork details: artist name, title, medium, year and price fields, plus optional caption label beside the piece in exports
 - [ ] Optional signature or watermark text on exported images

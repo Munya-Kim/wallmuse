@@ -2,7 +2,7 @@
 
 Usage: python3 tools/rooms3d/pack.py <renders folder>      (needs: pip install numpy opencv-python-headless)
 
-<renders folder>/<room>/ is what render.py wrote. Writes rooms/<room>.js, rooms/<room>-angled.js and rooms/rooms3d.js."""
+<renders folder>/<room>/ is what render.py wrote. Writes rooms/<room>.js, rooms/<room>-angled.js rooms/thumbs/<room>.jpg and rooms/rooms3d.js."""
 import base64, json, pathlib, sys
 import cv2
 import numpy as np
@@ -12,10 +12,13 @@ SRC = pathlib.Path(sys.argv[1])
 # artX, artY = where art hangs by default (1600 x 1000 units, tall rooms fill 400 to 1200)
 # shadow = what a framed picture throws on the wall, in cm: sun from the left, so to the right and down
 ROOMS = [
-    dict(id='arc-lamp-sofa', name='Arc lamp sofa', artX=800, artY=270, shadow=dict(x=2.4, y=2.4, blur=5, a=.28), note='The sofa is 180 cm wide.'),
-    dict(id='brown-lounge', name='Brown lounge', artX=690, artY=330, shadow=dict(x=2.4, y=2.6, blur=5, a=.42), note='The table is 54 cm wide and 44 cm tall.'),
-    dict(id='twin-lamps', name='Twin lamps', artX=800, artY=290, shadow=dict(x=0, y=3.2, blur=6, a=.3), note='The sofa is 162 cm wide.'),
+    dict(id='arc-lamp-sofa', kind='living', name='Arc lamp sofa', artX=800, artY=270, shadow=dict(x=2.4, y=2.4, blur=5, a=.28), note='The sofa is 180 cm wide.'),
+    dict(id='brown-lounge', kind='living', name='Brown lounge', artX=690, artY=330, shadow=dict(x=2.4, y=2.6, blur=5, a=.42), note='The table is 54 cm wide and 44 cm tall.'),
+    dict(id='twin-lamps', kind='living', name='Twin lamps', artX=800, artY=290, shadow=dict(x=0, y=3.2, blur=6, a=.3), note='The sofa is 162 cm wide.'),
 ]
+# The rooms of catalog.py come after these, as soon as they are rendered at full size.
+CATALOG = json.loads(pathlib.Path(__file__).with_name('catalog.json').read_text())
+ROOMS += [dict(m, id=k) for k, m in CATALOG.items() if (SRC / k / 'done').exists()]
 # Finished rooms that are not in the app. Move one up to ROOMS to add it.
 HELD_BACK = [
     dict(id='scanned-sofa', name='Scanned sofa', artY=235, shadow=dict(x=3.2, y=2.2, blur=2.6, a=.34), note='The sofa is 250 cm wide.'),
@@ -37,12 +40,18 @@ def put(name, data):
 
 
 out = []
+THUMBS = ROOT / 'rooms/thumbs'
+THUMBS.mkdir(exist_ok=True)
 for r in ROOMS:
     d = SRC / r['id']
     info = json.loads((d / 'room.json').read_text())
     img, ang, light = (cv2.imread(str(d / f'{n}.png')) for n in ('straight', 'angled', 'light'))
     wall, awall = (cv2.imread(str(d / f'{n}-wall.png'), 0) for n in ('straight', 'angled'))
     tall = info['aspect'] < 1
+    if r.get('flip'):   # mirrored, so the light comes from the right
+        img, ang, light, wall, awall = (a[:, ::-1].copy() for a in (img, ang, light, wall, awall))
+        q = [[1 - x, y] for x, y in info['quad']]; info['quad'] = [q[1], q[0], q[3], q[2]]
+        r = dict(r, artX=1600 - r['artX'], shadow=dict(r['shadow'], x=-r['shadow']['x']))
     w, h, x0, uw = (400, 500, 400, 800) if tall else (800, 500, 0, 1600)
     small = cv2.resize(img, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32)
     lm = cv2.resize(light, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32)
@@ -61,12 +70,13 @@ for r in ROOMS:
     put(r['id'], dict(img=jpg(img), wall=png(wall), light=dict(shadow=r['shadow'], gain=gain, power=power, map=jpg(lm.astype(np.uint8), 92))))
     put(r['id'] + '-angled', dict(img=jpg(ang), wall=png(awall)))
     tw = cv2.resize(img, (240, 300) if tall else (420, 262), interpolation=cv2.INTER_AREA)
+    cv2.imwrite(str(THUMBS / f"{r['id']}.jpg"), tw, [cv2.IMWRITE_JPEG_QUALITY, 82, cv2.IMWRITE_JPEG_OPTIMIZE, 1])
     px, floor = small[bare], small[-12:, :].mean((0, 1))
     out.append({k: v for k, v in dict(
-        id=r['id'], name=r['name'], photo=True, tall=tall, wallWidthCm=round(per * 1600), wallCm=[round(info['widthCm']), round(seen)],
+        id=r['id'], name=r['name'], kind=r['kind'], photo=True, tall=tall, wallWidthCm=round(per * 1600), wallCm=[round(info['widthCm']), round(seen)],
         artX=r.get('artX'), artY=r['artY'], wall=[hexa(np.percentile(px, 70, 0)), hexa(np.percentile(px, 35, 0))], floor=hexa(floor),
         sizeNote='A 3D room built to real size. ' + r['note'], quad=[[round(x0 + x * uw, 2), round(y * 1000, 2)] for x, y in info['quad']],
-        thumb=jpg(tw, 82)).items() if v is not None})
+        thumb=f"rooms/thumbs/{r['id']}.jpg").items() if v is not None})
 (ROOT / 'rooms/rooms3d.js').write_text(
     "/* WallMuse's own 3D rooms, listed before the photo rooms. Made by tools/rooms3d/pack.py, so change them there.\n"
     ' * quad = where the four corners of the straight picture land in the side view, in 1600 x 1000 units. */\n'

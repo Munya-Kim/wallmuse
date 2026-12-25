@@ -43,7 +43,8 @@
     ['#aebfcb', 'Mist blue'], ['#e3c9bd', 'Blush'], ['#c98a6a', 'Terracotta'], ['#3a5a4d', 'Forest'], ['#2e3a4f', 'Navy'],
     ['#4a4a4c', 'Charcoal'],
   ];
-  const INTERIOR_FILTERS = [['all', 'All'], ['mine', 'My interiors'], ['favorites', 'Favorites']];
+  const INTERIOR_FILTERS = [['all', 'All'], ['mine', 'My interiors'], ['favorites', 'Favorites'],
+    ['living', 'Living room'], ['bed', 'Bedroom'], ['side', 'Sideboard'], ['kitchen', 'Kitchen and bath'], ['work', 'Desk'], ['open', 'Open wall']];
   const RATIOS = [['Free', 0], ['1:1', 1], ['4:5', 4 / 5], ['5:4', 5 / 4], ['3:4', 3 / 4], ['4:3', 4 / 3], ['2:3', 2 / 3], ['3:2', 3 / 2], ['16:9', 16 / 9]];
   // Layouts are columns of [width, height] spots in cm, placed left to right.
   const LAYOUTS = [
@@ -1333,10 +1334,10 @@
     const items = [];
     if (f !== 'mine') SCENES.forEach((sc) => {
       if (sc.retired) return;
-      if (f === 'favorites' && !favorites.has(sc.id)) return;
+      if (f === 'favorites' ? !favorites.has(sc.id) : f !== 'all' && sc.kind !== f) return;
       items.push({ kind: 'scene', sc });
     });
-    interiors.forEach((it) => {
+    if (['all', 'mine', 'favorites'].includes(f)) interiors.forEach((it) => {
       if (f === 'favorites' && !favorites.has(it.id)) return;
       items.push({ kind: 'mine', it });
     });
@@ -1345,18 +1346,18 @@
       const on = item.kind === 'scene' ? !state.interiorId && state.sceneId === item.sc.id : state.interiorId === item.it.id;
       const card = el('div', 'int-card' + (on ? ' on' : '') + (item.kind === 'scene' && item.sc.tall ? ' tall' : ''));
       card.setAttribute('role', 'button');
-      const c = document.createElement('canvas');
-      c.width = item.kind === 'scene' && item.sc.tall ? 240 : 420; c.height = item.kind === 'scene' && item.sc.tall ? 300 : 262;
-      const g = c.getContext('2d');
+      const c = document.createElement(item.kind === 'scene' ? 'img' : 'canvas');
+      if (item.kind !== 'scene') { c.width = 420; c.height = 262; }
       if (item.kind === 'scene') {
-        const t = new Image();
-        t.onload = () => g.drawImage(t, 0, 0, c.width, c.height);
-        t.src = item.sc.thumb;
+        c.loading = 'lazy'; // with 100 rooms, only fetch the pictures that scroll into view
+        c.decoding = 'async';
+        c.alt = '';
+        c.src = item.sc.thumb;
         card.append(c, el('span', 'label', item.sc.name), heartBtn(item.sc.id));
         card.append(el('span', 'dims', wallDims(item.sc)));
         card.addEventListener('click', () => selectScene(item.sc.id));
       } else {
-        const img = item.it.img;
+        const img = item.it.img, g = c.getContext('2d');
         const s = Math.max(c.width / img.width, c.height / img.height);
         g.drawImage(img, (c.width - img.width * s) / 2, (c.height - img.height * s) / 2, img.width * s, img.height * s);
         const del = el('button', 'trash');

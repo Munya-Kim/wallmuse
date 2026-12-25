@@ -39,7 +39,7 @@ bpy.context.view_layer.update()
 w, h, z0, cx = st['width'], st['width']/a, st['z0'], st['cx']; q = []
 for x, z in ((cx-w/2, z0+h), (cx+w/2, z0+h), (cx+w/2, z0), (cx-w/2, z0)):
     v = world_to_camera_view(s, cams['angled'], Vector((x, 0, z))); q.append([round(v.x, 5), round(1-v.y, 5)])
-json.dump(dict(aspect=a, widthCm=round(w*100, 1), floorCm=round(-z0*100, 1), quad=q, **{k: cfg[k] for k in ('name', 'note', 'artX', 'artY', 'shadow', 'flip') if k in cfg}), open(f'{out}/room.json', 'w'))
+json.dump(dict(aspect=a, widthCm=round(w*100, 1), floorCm=round(-z0*100, 1), quad=q), open(f'{out}/room.json', 'w'))
 
 # the light alone: a white wall, with everything else still casting shadows but not seen
 wall = bpy.data.objects['WALL']; keep = wall.data.materials[0]

@@ -3,12 +3,14 @@ from parts import *
 
 SHADOWS = dict(sun=dict(x=2.4, y=2.4, blur=5, a=.3), crisp=dict(x=2.8, y=2.4, blur=3, a=.36), soft=dict(x=.8, y=2.6, blur=7, a=.26), lamps=dict(x=0, y=3.2, blur=6, a=.3))
 ROOMS = {}
+META = {}      # what pack.py needs to know about each room; save() writes it to catalog.json
+KIND = 'living'
 
 def beam(x0, h, a, b, za, zb, k=1.6, s=.75, strength=2.8, angle=5, col=(1, .88, .74)):
     """Sun through a window in the left wall that lights the art wall from x=a to b and z=za to zb. Returns the window."""
     d1, d2 = max(.12, (a-x0)/k), (b-x0)/k; m = (d1+d2)/2; sun((k, 0, 0), (0, -1, s), strength, angle, col); return (d1, d2, max(.05, za+s*m), min(h-.06, zb+s*m))
 
-def room(id, name, size, items, w=2.8, cx=0, wallc='#dccfbd', tex='paint', fl='oak', light='beam', art=None, flip=False, sun_at=None, aspect=.8, low=.18, trim='#efece6', exposure=.45, power=1.):
+def room(id, name, size, items, w=2.8, cx=0, wallc='#dccfbd', tex='paint', fl='oak', light='beam', art=None, flip=None, sun_at=None, aspect=.8, low=.18, trim='#efece6', exposure=.45, power=1.):
     """size = (thing, cm wide). w = metres of wall in the picture. art = where art hangs by default (x, z). sun_at = lit part of the wall (a, b, za, zb)."""
     def make():
         wide = aspect > 1; z0 = -low*w if not wide else -.115*w; h = max(2.75, w/aspect+z0+.12); x0 = cx-(.74*w+.25 if not wide else .7*w); x1 = cx+(.82*w if not wide else .7*w); depth = max(5, 1.9*w); k = w/2.8 if not wide else w/3.6; win = None; mul = None
@@ -28,10 +30,11 @@ def room(id, name, size, items, w=2.8, cx=0, wallc='#dccfbd', tex='paint', fl='o
         world((.86, .92, 1) if light != 'evening' else (.7, .8, 1), dict(soft=1.0, bright=1.15, evening=.32, golden=.6).get(light, .8)); area((cx+(.4 if light != 'soft' else -1.0), -depth+.3, 2.6), (cx, 0, 1.2), 3*k, E, (1, .95, .88) if light != 'bright' else (1, .98, .96))
         eye = 1.2; st = dict(cx=cx, z0=z0, width=w, dist=1.64*w if not wide else 1.05*w, eye=eye)
         an = dict(loc=(cx-.68*w, -1.39*w, 1.25), target=(cx+.007*w, -.107*w), lens=48, shift_y=.03) if not wide else dict(loc=(cx-.5*w, -.95*w, 1.3), target=(cx, -.09*w), lens=31, shift_y=-.02)
-        ax, az = art or (cx, 1.72 if not wide else 1.6); u = (ax-cx)/w+.5; H = w/aspect; inch = round(size[1]/2.54)
-        return dict(aspect=aspect, straight=st, angled=an, exposure=exposure+dict(evening=.12, golden=.12, bright=.15).get(light, 0), flip=flip, name=name, note=f'The {size[0]} is {inch} in wide.',
-                    artX=round(400+800*u if not wide else 1600*u), artY=round(1000*(1-(az-z0)/H)), shadow=SHADOWS[dict(panes='crisp', patch='crisp', soft='soft', bright='soft', evening='lamps').get(light, 'sun')])
+        return dict(aspect=aspect, straight=st, angled=an, exposure=exposure+dict(evening=.12, golden=.12, bright=.15).get(light, 0))
+    if flip is None: flip = len(ROOMS) % 3 == 1   # mirrored in pack.py, so the light does not always come from the left
     assert id not in ROOMS, id; ROOMS[id] = make
+    wide = aspect > 1; z0 = -low*w if not wide else -.115*w; ax, az = art or (cx, 1.72 if not wide else 1.6); u = (ax-cx)/w+.5; sh = SHADOWS[dict(panes='crisp', patch='crisp', soft='soft', bright='soft', evening='lamps').get(light, 'sun')]
+    META[id] = dict(name=name, kind=KIND, note=f'The {size[0]} is {round(size[1]/2.54)} in wide.', artX=round(400+800*u if not wide else 1600*u), artY=round(1000*(1-(az-z0)/(w/aspect))), shadow=sh, flip=flip)
 
 def do(*fs): return lambda: [f() for f in fs]
 class Later:
@@ -80,6 +83,7 @@ room('wide-midnight-lounge', 'Midnight lounge', ('sofa', 230), do(L(sofa, -.2, 2
 room('wide-linen-pair', 'Sofa and armchair', ('sofa', 190), do(L(sofa, -.55, 1.9, '#ddd4c4', cus=('#8b9a86', '#c7b592'), seed=21), L(tub_chair, 1.25, -.8, '#8b9a86', 'velvet', -.6, 'oak'), L(drum, .2, -1.6, .42, .33), L(pottery, .28, -1.6, .33, 'round', 1, '#ede6da', 'euca', n=4, L=.35), L(pendant, 1.3, -.6, 1.65, .22, kind='rattan'), L(carpet, .1, -1.5, 3.2, 2.0, '#e6ddcf')), w=4.2, aspect=1.6, wallc='#d3d3c6', fl='pale', art=(-.4, 1.6))
 
 # ---------- cabinets and consoles ----------
+KIND = 'side'
 def dress(x, y, z, W, look, seed=0):
     """Things on top of a cabinet, kept low in the middle so art has room."""
     a, b = x-W/2+.22, x+W/2-.22
@@ -114,6 +118,7 @@ room('floating-shelf-still-life', 'Shelf still life', ('shelf', 140), do(L(shelf
 room('drawer-chest-vintage', 'Vintage drawer chest', ('chest', 165), do(L(place, 'vintage_wooden_drawer_01', (0, -.36, 0), 0, 1), L(floor_lamp, 1.15, -.34, 1.5, 'shade', 'black', 7), L(pot, -1.15, -.32, .15, .3, '#8a5a40'), L(monstera, -1.15, -.32, .27, 9, .6, .25, .32, 9)), w=2.7, wallc='#d7d1c4', fl='walnut', art=(0, 1.7))
 
 # ---------- bedrooms ----------
+KIND = 'bed'
 def bedroom(id, name, W, wallc, items=(), w=3.0, x=-.2, light='beam', fl='pale', nk='oak', lamp='table', seed=0, tex='paint', art=None, b={}, **k):
     def side():
         nx = x+W/2+.36
@@ -135,6 +140,7 @@ bedroom('single-bed-studio', 'Studio bed', .95, '#dfe0da', w=2.4, x=-.25, lamp='
 bedroom('wide-hotel-bedroom', 'Hotel bedroom', 1.8, '#cbbfae', w=4.2, x=0, aspect=1.6, seed=9, nk='walnut', fl='carpet', art=(0, 1.72), b=dict(head='pad', hc='#a3917a', throw='#5d5347', pillows='#8f806c', hh=1.1), items=(L(credenza, -1.26, .44, .5, .36, 'walnut', 'drawers', .16), L(table_lamp, -1.26, -.22, .5, '#e5dccd', .42, 5), L(pot, 1.75, -.4, .17, .34, '#d8ccba'), L(tree, 1.75, -.4, .32, 'olive', 1.2, 15)))
 
 # ---------- dining, kitchen, bath ----------
+KIND = 'kitchen'
 def set_dining(x, r, chairs, ck, sc, top, base=None, **k): dining(x, -.95, r, top=now(top), base=now(base)); [wood_chair(x+(r+.12)*math.cos(a), -.95+(r+.12)*math.sin(a), a-math.pi/2, ck, sc) for a in chairs]
 room('round-oak-dining', 'Round oak dining', ('table', 110), do(lambda: set_dining(.35, .55, (.25, 2.9), 'oak', '#d3c8b6', T('oak')), L(pottery, .35, -.95, .74, 'round', 1, '#e9e1d3', 'olive', n=4, L=.4), L(pendant, .35, -.95, 1.95, .24, kind='rattan'), L(carpet, .35, -1.0, 2.2, 2.2, kind='jute')), w=2.8, wallc='#e4dacb', fl='pale', art=(-.6, 1.65))
 room('marble-bistro', 'Marble bistro', ('table', 80), do(lambda: set_dining(.3, .4, (.2, 2.94), 'black', '#7a5a41', S('marble'), BK()), L(pottery, .32, -.95, .74, 'slim', .8, '#5f6d5c', 'green', n=2, L=.3), L(pendant, .3, -.95, 1.8, .14, kind='globe')), w=2.6, wallc='#6f7f70', fl='terrazzo', light='panes', art=(-.5, 1.65))
@@ -147,6 +153,7 @@ room('freestanding-bath', 'Freestanding bath', ('bath', 160), do(L(tub, 0), L(st
 room('terracotta-bath', 'Clay bathroom', ('bath', 160), do(L(tub, .05, col='#e9dfd2'), L(pottery, -1.05, -.35, 0, 'tall', 1.5, '#8d5a41', 'pampas', n=6, L=.9), L(pendant, .85, -.4, 1.7, .13, kind='globe')), w=2.5, wallc='#c79c80', tex='clay', fl='terracotta', light='patch', sun_at=(-.7, .3, .8, 1.9), art=(-.1, 1.65))
 
 # ---------- work ----------
+KIND = 'work'
 room('oak-home-office', 'Oak home office', ('desk', 140), do(L(desk, 0, 1.4), L(laptop, -.05, -.4, .74), L(desk_lamp, -.5, -.28, .74, 'brass', -1), L(books, .4, -.28, .74, 4, 8, .22), L(pottery, .58, -.25, .74, 'slim', .9, '#c9b89d', 'euca', n=2, L=.3), L(wood_chair, .02, -.95, math.pi-.2, 'oak', '#8f9b88'), L(carpet, 0, -1.1, 2.0, 1.4, '#ddd5c6')), w=2.4, wallc='#d9d4c8', fl='pale', light='beam')
 room('walnut-study', 'Walnut study', ('desk', 150), do(L(desk, 0, 1.5, kind='walnut', metal=None, drawers=1), L(table_lamp, -.52, -.28, .74, '#47584a', .46, 7, kind='ball'), L(book_row, .3, -.24, .74, .4, 7), L(place, 'dining_chair_02', (.0, -.95, 0), math.pi, 1), L(carpet, 0, -1.1, 2.1, 1.5, '#6d4c3d', 'flat')), w=2.5, wallc='#3f4f49', fl='herringbone', light='patch', sun_at=(-.5, .5, .9, 2.0), art=(0, 1.68))
 room('artist-studio', 'Artist studio', ('table', 160), do(L(rect_table, .1, -.42, 1.6, .65, .75, 'pale'), L(pottery, -.45, -.3, .75, 'jar', .7, '#d8d2c6', 'bare', n=6, L=.25), L(pottery, -.25, -.34, .75, 'slim', .6, '#a55b3c'), L(pottery, .6, -.3, .75, 'round', .8, '#40566b'), L(books, .25, -.38, .75, 3, 9), L(stool, .1, -1.0, .52, 'oak'), L(desk_lamp, .75, -.32, .75, 'black')), w=2.6, wallc='#e9e7e1', tex='brick', fl='concrete', light='bright', trim='#dedbd4', art=(-.1, 1.75))
@@ -154,6 +161,7 @@ room('reading-shelves', 'Reading shelves', ('bookcase', 80), do(L(side_shelves, 
 room('piano-black-desk', 'Black and brass desk', ('desk', 130), do(L(desk, 0, 1.3, kind='black', metal='brass'), L(mushroom, .42, -.3, .74, '#e9e2d6', .14, 5), L(books, -.35, -.32, .74, 3, 4), L(tub_chair, -.02, -1.05, '#cbbfae', 'boucle', math.pi-.35, 'dark'), L(pot, -.98, -.36, .16, .34, '#2e2b29'), L(bigleaf, -.98, -.36, .32, 8, 1.25, .45, .17, .42, 11)), w=2.5, wallc='#dbc9b8', fl='walnut', light='beam')
 
 # ---------- fireplaces, galleries, quiet walls ----------
+KIND = 'open'
 room('classic-fireplace', 'Classic fireplace', ('fireplace', 140), do(L(fireplace, 0), L(candles, -.45, -.12, 1.12), L(pottery, .45, -.12, 1.12, 'moon', .8, '#d9ccb8', 'olive', n=3, L=.3), L(tub_chair, 1.05, -.95, '#8a9a8c', 'velvet', -.7), L(basket, (-1.0, -.35, 0), .18, .3)), w=2.8, wallc='#d9d5ca', fl='herringbone', light='beam', art=(0, 1.78))
 room('green-fireplace', 'Green fireplace wall', ('fireplace', 140), do(L(fireplace, 0, 1.4, 1.1, '#5a6a58'), L(pottery, -.42, -.12, 1.1, 'round', .8, '#ece3d2', 'dry', n=4, L=.34), L(books, .4, -.13, 1.1, 2, 2, .2), L(floor_lamp, 1.12, -.36, 1.5, 'globe', 'brass'), L(place, 'potted_plant_01', (-1.08, -.34, 0), 0, 1)), w=2.7, wallc='#5a6a58', fl='oak', light='panes', trim='#5a6a58', art=(0, 1.75))
 room('stone-fireplace', 'Travertine fireplace', ('fireplace', 160), do(L(fireplace, 0, 1.6, 1.05, kind='stone'), L(pottery, .5, -.12, 1.05, 'tall', .7, '#3f3a35', 'bare', n=4, L=.4), L(bowl, -.45, -.13, 1.05, .12), L(pouf, -1.05, -.9, '#d9ccb6', 'boucle', .25, .36), L(pouf, 1.05, -.75, '#d9ccb6', 'boucle', .25, .36)), w=2.9, wallc='#ded3c2', tex='clay', fl='pale', light='soft', art=(0, 1.75))
@@ -172,3 +180,13 @@ room('boho-floor-lounge', 'Boho corner', ('pouf', 56), do(L(pouf, -.2, -.62, '#c
 room('minimal-black-lamp', 'One lamp', ('lamp', 38), do(L(floor_lamp, .72, -.36, 1.6, 'shade', 'black', 9), L(wood_chair, -.55, -.55, .3, 'black', '#3a3633')), w=2.4, wallc='#cbc3b7', tex='clay', fl='dark', light='evening', power=1.5, exposure=.6, art=(-.1, 1.6))
 room('lilac-lounge', 'Lilac lounge', ('sofa', 160), do(L(round_sofa, 0, 1.75, '#d9d2dc', cus=('#8f7f9c',), seed=22), L(drum, .05, -1.55, .33, .32, SM('gl', '#efeae6', .2), .7), L(floor_lamp, 1.1, -.38, 1.5, 'globe', 'chrome'), L(carpet, 0, -1.3, 2.4, 2.4, '#e4dfe3', round_=True)), w=2.7, wallc='#c3b8c9', fl='pale', light='soft')
 room('rust-corduroy-sofa', 'Corduroy lounge', ('sofa', 200), do(L(block_sofa, 0, 2.0, '#8f5a3a', 'cord', ('#e0cfae', '#c99d5a'), seed=23), L(drum, -.05, -1.5, .4, .3, T('oak'), .75), L(pottery, 0, -1.5, .3, 'moon', .9, '#ede3d1', 'dry', n=3, L=.28), L(floor_lamp, -1.24, -.38, 1.55, 'arc', 'black', 8, .42), L(carpet, 0, -1.4, 2.7, 1.8, '#e2d5bd')), w=2.9, wallc='#e6d9c2', fl='walnut', light='golden')
+
+def save():
+    """Writes catalog.json for pack.py: python -c 'import rooms, catalog; catalog.save()'"""
+    import json, pathlib
+    LIVING = ('classic-fireplace', 'green-fireplace', 'stone-fireplace', 'nursery-soft', 'boho-floor-lounge', 'lilac-lounge', 'rust-corduroy-sofa', 'teal-wall-stool', 'concrete-single-chair')
+    for k, m in META.items():
+        if k in LIVING: m['kind'] = 'living'
+        elif k in ('palm-garden-wall', 'single-tree-white', 'plant-shelf-corner'): m['kind'] = 'open'
+        elif k == 'white-studio-desk': m['kind'] = 'work'
+    pathlib.Path(__file__).with_name('catalog.json').write_text('{\n'+',\n'.join(f'{json.dumps(k)}: {json.dumps(m)}' for k, m in META.items())+'\n}\n')

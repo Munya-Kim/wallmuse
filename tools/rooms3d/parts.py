@@ -38,12 +38,15 @@ METAL = dict(brass=BRASS, black=BLACK, white=WHITE, chrome=lambda: simple('chrom
 def glaze(col, rough=.5): return simple('cer'+col, col, rough, bump=.3, bscale=30, speckle=.25)
 
 def wall(col, kind='paint'):
-    col = calm(col)
-    return {'paint': lambda: scan('wall', 'painted_plaster_wall', 2.6, col, rough=.92, bump=.12, depth=.003, contrast=.18),
+    seed = int(col[1:], 16); col = calm(col)
+    m = {'paint': lambda: scan('wall', 'painted_plaster_wall', 2.6, col, rough=.92, bump=.12, depth=.003, contrast=.18),
             'lime': lambda: scan('wall', 'beige_wall_001', 2.8, col, rough=.95, bump=.25, depth=.004, contrast=.75),
             'clay': lambda: scan('wall', 'clay_plaster', 2.2, col, rough=.95, bump=.5, depth=.005, contrast=.55),
             'concrete': lambda: scan('wall', 'concrete_wall_006', 2.6, col, rough=.85, bump=.35, depth=.004, contrast=.7),
             'brick': lambda: scan('wall', 'painted_brick', 1.7, col, rough=.85, bump=1, depth=.012, contrast=.5)}[kind]()
+    for n in m.node_tree.nodes:   # a different piece of the scan for each wall, so marks do not repeat from room to room
+        if n.type == 'MAPPING': n.inputs['Location'].default_value = (seed % 97/97, 0, seed % 89/89)
+    return m
 
 def floor(kind, x0, x1, d):
     P = dict(per_island=True, axis='X', bump=.15, depth=.0006)
@@ -329,6 +332,20 @@ def pot(x, y, r=.17, h=.32, col='#e3dacb', z=0, kind='pot'):
 
 def leafgreen(c1='#2c4429', c2='#56733f', t=.22):
     n = 'lf'+c1; return bpy.data.materials.get(n) or leafmat(n, c1, c2, t)
+def veined(c1, c2):
+    """Big-leaf material: a pale midrib and side veins, drawn from each leaf's own coordinates (u across, v along)."""
+    n = 'vl'+c1
+    if n in bpy.data.materials: return bpy.data.materials[n]
+    t = NT(n); p = t.pbr(Roughness=.38); g = t.n('ShaderNodeNewGeometry'); uv = t.n('ShaderNodeUVMap', uv_map='leaf'); sp = t.n('ShaderNodeSeparateXYZ'); t.l(uv.outputs[0], sp.inputs[0])
+    def m(op, a, b=0):
+        x = t.n('ShaderNodeMath', operation=op)
+        for i, v in enumerate((a, b)): t.l(v, x.inputs[i]) if hasattr(v, 'links') else setattr(x.inputs[i], 'default_value', v)
+        return x.outputs[0]
+    a = m('ABSOLUTE', sp.outputs[0]); base = t.ramp(g.outputs['Random Per Island'], [(0, rgb(c1)), (1, rgb(c2))]); w = m('PINGPONG', m('SUBTRACT', m('MULTIPLY', sp.outputs[1], 22), m('MULTIPLY', a, 7)), 1)
+    v = t.ramp(w, [(0, (1.0, 1.0, 1.0, 1)), (.16, (0, 0, 0, 1))]); rib = t.ramp(a, [(.02, (1, 1, 1, 1)), (.07, (0, 0, 0, 1))]); pale = rgb('#a3b56c'); mott = t.ramp(t.noise(t.coord(), 9, 4), [(.3, (.8, .8, .8, 1)), (.7, (1.0, 1.0, 1.0, 1))])
+    col = t.mix(t.mix(t.mix(base, mott, 1., 'MULTIPLY'), pale, m('MULTIPLY', v, .16)), pale, m('MULTIPLY', rib, .6)); t.l(col, p.inputs['Base Color']); t.l(t.bump(m('ADD', w, m('MULTIPLY', rib, -.8)), .35, .002), p.inputs['Normal'])
+    tr = t.n('ShaderNodeBsdfTranslucent'); t.l(col, tr.inputs[0]); mx = t.n('ShaderNodeMixShader'); mx.inputs[0].default_value = .2; t.l(p.outputs[0], mx.inputs[1]); t.l(tr.outputs[0], mx.inputs[2]); t.l(mx.outputs[0], t.out.inputs[0]); return t.m
+
 STEM = lambda: bpy.data.materials.get('gstem') or simple('gstem', '#5f7441', .6)
 
 def blade(bm, p, d, L, W, bend, side_tilt=0, n=16, kind='oval', wave=.0, seed=0):
@@ -336,11 +353,14 @@ def blade(bm, p, d, L, W, bend, side_tilt=0, n=16, kind='oval', wave=.0, seed=0)
     d = Vector(d).normalized(); side = d.cross(Vector((0, 0, 1))); side = side.normalized() if side.length > 1e-3 else Vector((1, 0, 0)); side = Matrix.Rotation(side_tilt, 3, d) @ side; up = side.cross(d); c = Vector(p); rows = []
     for i in range(n+1):
         t = i/n; q = (d-Vector((0, 0, 1))*bend*t*1.6).normalized(); c = c+q*L/n if i else c; u = side.cross(q).normalized()
-        w = W/2*(math.sin(math.pi*min(1, t*.93+.07))**.62*(1-.18*t) if kind == 'oval' else math.sin(math.pi*t**.7)**.8)
+        w = W/2*(math.sin(math.pi*min(1, t*.985+.015))**.62*(1-.18*t) if kind == 'oval' else math.sin(math.pi*t**.7)**.8)
         if i == n: w = .0008
         rows.append([bm.verts.new(c+side*w*k/3+u*(abs(k)/3*w*.42+wave*math.sin(i*2.1+k+seed)*abs(k)/3)) for k in range(-3, 4)])
-    for a, b in zip(rows, rows[1:]):
-        for k in range(6): bm.faces.new((a[k], a[k+1], b[k+1], b[k]))
+    ul = bm.loops.layers.uv.get('leaf') or bm.loops.layers.uv.new('leaf')
+    for j, (a, b) in enumerate(zip(rows, rows[1:])):
+        for k in range(6):
+            f = bm.faces.new((a[k], a[k+1], b[k+1], b[k]))
+            for lp, (q, e) in zip(f.loops, ((k, 0), (k+1, 0), (k+1, 1), (k, 1))): lp[ul].uv = ((q-3)/3, (j+e)/n)
 
 def bigleaf(x, y, z=.3, n=9, H=1.4, L=.5, W=.2, spread=.5, seed=1, c=('#2c4a2a', '#5c7d43')):
     """Bird of paradise or banana: paddle leaves on long stalks."""
@@ -348,7 +368,7 @@ def bigleaf(x, y, z=.3, n=9, H=1.4, L=.5, W=.2, spread=.5, seed=1, c=('#2c4a2a',
     for i in range(n):
         a = i*2.4+r.uniform(-.3, .3); k = (i+.5)/n; h = H*(1-.55*k)*r.uniform(.92, 1.06); s = spread*(.3+.7*k); e = Vector((x+s*.55*math.cos(a), y+s*.4*math.sin(a)-.02, z+h-L*.45)); b = Vector((x+.02*math.cos(a), y+.02*math.sin(a), z)); mid = b.lerp(e, .55)+Vector((-.1*s*math.cos(a), -.07*s*math.sin(a), .04))
         tube('bs', [b, mid, e], .009, STEM(), taper=.55); d = Vector((math.cos(a)*(.3+k*.7), math.sin(a)*(.22+k*.5), 1.15-k*.6)); blade(bm, e, d, L*r.uniform(.85, 1.1), W*r.uniform(.85, 1.1), .45+.5*k, r.uniform(-.7, .7), 18, 'oval', .004, i)
-    o = obj('bigleaf', bm, leafgreen(*c)); s = o.modifiers.new('s', 'SUBSURF'); s.levels = s.render_levels = 1; clamp_wall(o)
+    o = obj('bigleaf', bm, veined(*c)); s = o.modifiers.new('s', 'SUBSURF'); s.levels = s.render_levels = 1; clamp_wall(o)
 
 def clamp_wall(o):
     for v in o.data.vertices:
@@ -370,14 +390,16 @@ def monstera(x, y, z=.3, n=9, H=.7, S=.3, spread=.42, seed=1, c=('#27472b', '#4b
     r = random.Random(seed); bm = bmesh.new()
     for i in range(n):
         a = i*2.4+r.uniform(-.3, .3); k = (i+.5)/n; e = Vector((x+spread*(.25+.75*k)*math.cos(a), y+spread*.7*(.25+.75*k)*math.sin(a), z+H*(1-.6*k))); b = Vector((x, y, z)); tube('mn', [b, b.lerp(e, .6)+Vector((0, 0, .1)), e], .006, STEM(), taper=.7)
-        out = Vector((math.cos(a), math.sin(a)*.6-.5, -.15-.3*k)).normalized(); nrm = (Vector((0, 0, 1))*.75+out*.55).normalized(); side = out.cross(nrm).normalized(); fw = nrm.cross(side).normalized()*-1; fw = fw if fw.dot(out) > 0 else -fw; s = S*r.uniform(.8, 1.1); c0 = bm.verts.new(e); ring = []; N = 132
+        out = Vector((math.cos(a), math.sin(a)*.6-.5, -.15-.3*k)).normalized(); nrm = (Vector((0, 0, 1))*.75+out*.55).normalized(); side = out.cross(nrm).normalized(); fw = nrm.cross(side).normalized()*-1; fw = fw if fw.dot(out) > 0 else -fw; s = S*r.uniform(.8, 1.1); c0 = bm.verts.new(e); ring = []; N = 132; ul = bm.loops.layers.uv.get('leaf') or bm.loops.layers.uv.new('leaf'); co = []
         for j in range(N+1):
             th = math.pi*(2*j/N-1); u = abs(th)/math.pi; R = (.62+.38*math.cos(th*.9))*(1-.35*u**6) if u < .97 else .12
             for q in (.2, .34, .48, .62):
                 if abs(u-q) < .018: R *= .5
-            px, pz = R*math.sin(th)*.72, R*math.cos(th); ring.append(bm.verts.new(e+side*px*s+fw*pz*s-nrm*(.22*pz*pz*(1 if pz > 0 else .3)-.25*abs(px))*s))
-        for j in range(N): bm.faces.new((c0, ring[j], ring[j+1]))
-    o = obj('monstera', bm, leafgreen(*c)); clamp_wall(o)
+            px, pz = R*math.sin(th)*.72, R*math.cos(th); co.append((px*1.4, pz*.4)); ring.append(bm.verts.new(e+side*px*s+fw*pz*s-nrm*(.22*pz*pz*(1 if pz > 0 else .3)-.25*abs(px))*s))
+        for j in range(N):
+            f = bm.faces.new((c0, ring[j], ring[j+1]))
+            for lp, q in zip(f.loops, ((0, 0), co[j], co[j+1])): lp[ul].uv = q
+    o = obj('monstera', bm, veined(*c)); clamp_wall(o)
 
 def twigs(x, y, z, kind='dry', n=4, L=.5, seed=3, c=None):
     """Cut stems for a vase: dry, euca, olive, blossom, pampas, pods or bare."""

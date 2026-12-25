@@ -483,7 +483,7 @@
     return new Promise((res, rej) => {
       const s = document.createElement('script');
       s.src = src;
-      s.onload = res;
+      s.onload = () => { s.remove(); res(); };
       s.onerror = () => { s.remove(); rej(new Error(`Could not load ${src}`)); };
       document.head.append(s);
     });
@@ -521,11 +521,23 @@
       sc.light = { map, shadow: L.shadow, gain: L.gain };
     } catch (e) { lightFile = null; }
   }
+  // A phone can't hold 100 open rooms, so only the last few stay in memory. The others load again when picked.
+  const KEEP = 4;
+  const open = [];
+  function letGo(sc) {
+    open.push(sc);
+    while (open.length > KEEP) {
+      const old = open.shift();
+      old.img = old.wallMask = old.light = old.angled = old.angledLoading = null;
+      loading.delete(old.id);
+    }
+    return sc;
+  }
   window.WM_loadPhoto = function (sc) {
     if (!sc.photo || sc.img) return Promise.resolve(sc);
     if (loading.has(sc.id)) return loading.get(sc.id);
     if (sc.quad) {
-      const m = loadModel(sc.id).then((d) => Object.assign(sc, d)).catch(() => {
+      const m = loadModel(sc.id).then((d) => letGo(Object.assign(sc, d))).catch(() => {
         loading.delete(sc.id);
         throw new Error(`Could not load ${sc.name}. Check your connection and try again.`);
       });
@@ -540,7 +552,7 @@
       s.onerror = fail;
       s.onload = () => {
         const img = new Image();
-        img.onload = async () => { await lit; sc.img = img; delete window.WM_PHOTO_DATA[sc.id]; res(sc); };
+        img.onload = async () => { await lit; sc.img = img; delete window.WM_PHOTO_DATA[sc.id]; s.remove(); res(letGo(sc)); };
         img.onerror = fail;
         img.src = window.WM_PHOTO_DATA[sc.id] || '';
       };

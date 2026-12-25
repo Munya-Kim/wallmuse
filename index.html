@@ -62,8 +62,8 @@
               <button class="chip-btn" id="btnEditArt">Edit artwork</button>
             </div>
             <div class="two">
-              <label><span>Width <span class="unit-label"></span></span><input type="number" id="wInput" min="1" step="0.5" inputmode="decimal"></label>
-              <label><span>Height <span class="unit-label"></span></span><input type="number" id="hInput" min="1" step="0.5" inputmode="decimal"></label>
+              <label><span>Width (in)</span><input type="number" id="wInput" min="0.5" step="any" inputmode="decimal"></label>
+              <label><span>Height (in)</span><input type="number" id="hInput" min="0.5" step="any" inputmode="decimal"></label>
             </div>
             <div class="field">
               <div class="field-head"><label for="tilt">Tilt</label><output id="tiltVal"></output></div>
@@ -109,7 +109,7 @@
           <div class="sub-panel" data-subpanel="scale" hidden>
             <div class="field">
               <div class="field-head"><label for="wallWidth">Visible wall width</label><output id="wallWidthVal"></output></div>
-              <input type="range" id="wallWidth" min="100" max="1200" step="5">
+              <input type="range" id="wallWidth" min="40" max="480" step="2">
             </div>
             <p class="hint" id="roomDims" hidden></p>
             <p class="hint">How wide the wall in the picture is, edge to edge. It sets the real-size scale, so measure your own wall when using your own photo or the camera.</p>
@@ -128,11 +128,11 @@
           <div id="frameOptions">
             <div class="field" id="frameWidthField">
               <div class="field-head"><label for="frameWidth">Frame width</label><output id="frameWidthVal"></output></div>
-              <input type="range" id="frameWidth" min="0.5" max="12" step="0.5">
+              <input type="range" id="frameWidth" min="0.25" max="5" step="0.25">
             </div>
             <div class="field" id="matField">
               <div class="field-head"><label for="matWidth">Mat border</label><output id="matWidthVal"></output></div>
-              <input type="range" id="matWidth" min="0" max="20" step="0.5">
+              <input type="range" id="matWidth" min="0" max="8" step="0.25">
               <div class="round-opts small" id="matColors"></div>
             </div>
           </div>
@@ -146,7 +146,7 @@
           <div class="hscroll" id="layoutList"></div>
           <div class="field">
             <div class="field-head"><label for="gapRange">Space between pieces</label><output id="gapVal"></output></div>
-            <input type="range" id="gapRange" min="2" max="30" step="1">
+            <input type="range" id="gapRange" min="0.5" max="12" step="0.5">
           </div>
           <p class="hint">Pick a layout, then tap each + on the wall and choose an artwork for it.</p>
         </div>
@@ -191,11 +191,6 @@
     <button class="drawer-item" id="btnSave">Save project</button>
     <button class="drawer-item" id="btnProjects">My projects</button>
     <button class="drawer-item" id="btnNew">New mockup</button>
-    <div class="drawer-label">Units</div>
-    <div class="seg" id="unitToggle">
-      <button data-unit="cm" class="on">Centimetres</button>
-      <button data-unit="in">Inches</button>
-    </div>
     <div class="drawer-label">Tips</div>
     <ul class="tips">
       <li>Tap a + on the wall, then tap an artwork to hang it there.</li>
@@ -239,8 +234,8 @@
     <label class="drawer-label" for="artName">Name</label>
     <input id="artName" class="text-input" maxlength="40">
     <div class="two">
-      <label><span>Width <span class="unit-label"></span></span><input type="number" id="artW" min="1" step="0.5" inputmode="decimal"></label>
-      <label><span>Height <span class="unit-label"></span></span><input type="number" id="artH" min="1" step="0.5" inputmode="decimal"></label>
+      <label><span>Width (in)</span><input type="number" id="artW" min="0.5" step="any" inputmode="decimal"></label>
+      <label><span>Height (in)</span><input type="number" id="artH" min="0.5" step="any" inputmode="decimal"></label>
     </div>
     <p class="hint" id="artSizeHint"></p>
     <div class="row left">

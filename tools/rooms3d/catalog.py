@@ -34,7 +34,7 @@ def room(id, name, size, items, w=2.8, cx=0, wallc='#dccfbd', tex='paint', fl='o
     if flip is None: flip = len(ROOMS) % 3 == 1   # mirrored in pack.py, so the light does not always come from the left
     assert id not in ROOMS, id; ROOMS[id] = make
     wide = aspect > 1; z0 = -low*w if not wide else -.115*w; ax, az = art or (cx, 1.72 if not wide else 1.6); u = (ax-cx)/w+.5; sh = SHADOWS[dict(panes='crisp', patch='crisp', soft='soft', bright='soft', evening='lamps').get(light, 'sun')]
-    META[id] = dict(name=name, kind=KIND, note=f'The {size[0]} is {round(size[1]/2.54)} in wide.', artX=round(400+800*u if not wide else 1600*u), artY=round(1000*(1-(az-z0)/(w/aspect))), shadow=sh, flip=flip)
+    META[id] = dict(name=name, kind=KIND, note=f'The {size[0]} is {round(size[1]/2.54)} inches wide.', artX=round(400+800*u if not wide else 1600*u), artY=round(1000*(1-(az-z0)/(w/aspect))), shadow=sh, flip=flip)
 
 def do(*fs): return lambda: [f() for f in fs]
 class Later:

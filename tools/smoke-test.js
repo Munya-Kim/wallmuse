@@ -70,6 +70,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.mouse.click(box.x + box.width / 2, box.y + box.height * artY); await sleep(900);
     await check('controls are in view after selecting on the wall', controlsInView);
     await p.screenshot({ path: `${out}/${tag}-5-reselected.png` });
+    // sizes are typed and shown in inches, and only inches
+    const typed = await p.evaluate(() => {
+      const w = document.getElementById('wInput'); w.value = 8.25; w.dispatchEvent(new Event('input')); w.dispatchEvent(new Event('change'));
+      return [w.value, document.getElementById('selSub').textContent];
+    });
+    if (typed[0] !== '8.25' || !/^8\.25 x [\d.]+ in /.test(typed[1])) errs.push(`${tag} check failed: a size typed in inches is kept (${typed})`);
+    await p.click('[data-tab=frames]');
+    await p.evaluate(() => [...document.querySelectorAll('.frame-card')][1].click()); await sleep(200);
+    await check('frame and mat widths are in inches', () => document.getElementById('frameWidthVal').textContent === '0.75 in' && document.getElementById('matWidthVal').textContent === '2 in');
+    await p.evaluate(() => { const m = document.getElementById('matWidth'); m.value = 2.25; m.dispatchEvent(new Event('input')); });
+    await check('the mat slider moves in quarter inches', () => document.getElementById('matWidthVal').textContent === '2.25 in' && document.getElementById('matWidth').value === '2.25');
+    await p.screenshot({ path: `${out}/${tag}-5-frame-inches.png` });
+    await p.click('[data-tab=layouts]');
+    await check('the space between pieces is in inches', () => document.getElementById('gapVal').textContent === '3 in');
     await p.click('[data-tab=interiors]'); await sleep(250);
     await p.click('[data-sub=scale]');
     await check('only photo rooms are offered', () => document.querySelectorAll('.int-card:not(.add)').length === window.WM_PHOTO_ROOMS.length && [...document.querySelectorAll('.int-card:not(.add)')].every((c) => c.querySelector('.dims')));
@@ -81,7 +95,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await sleep(150);
       if (!(await p.evaluate((id) => {
         const r = window.WM_SCENES.find((x) => x.id === id);
-        return Number(document.getElementById('wallWidth').value) === r.wallWidthCm && document.getElementById('roomDims').textContent.includes(`${r.wallCm[0]} x ${r.wallCm[1]} cm`);
+        const inches = r.wallCm.map((v) => Math.round(v / 2.54));
+        return Math.abs(Number(document.getElementById('wallWidth').value) - r.wallWidthCm / 2.54) <= 1 && document.getElementById('roomDims').textContent.includes(`${inches[0]} x ${inches[1]} in`)
+          && !/\bcm\b|centimet/i.test(document.body.textContent);
       }, photoRooms[i]))) errs.push(`${tag} check failed: ${photoRooms[i]} sets its wall size`);
       if (!(await p.evaluate(() => { const c = document.getElementById('canvas'); return c.width >= c.clientWidth * devicePixelRatio * 0.98; }))) errs.push(`${tag} check failed: ${photoRooms[i]} is drawn as sharp as the screen`);
       if (await p.evaluate((id) => !!window.WM_SCENES.find((r) => r.id === id).quad, photoRooms[i])) {
@@ -176,8 +192,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     if (Math.abs(flat.ratio - 1.5) > 0.06) errs.push(`${tag} check failed: a straightened 600 x 400 poster gets its real shape (ratio ${flat.ratio})`);
     const want = [[220, 40, 40], [40, 200, 40], [40, 40, 220], [230, 210, 40], [220, 40, 40], [230, 210, 40]];
     if (!want.every((c, i) => c.every((v, k) => Math.abs(v - flat.quarters[i][k]) < 40))) errs.push(`${tag} check failed: straightened colours (${JSON.stringify(flat.quarters)})`);
-    await p.evaluate(() => { const h = document.getElementById('artH'); h.value = 40; h.dispatchEvent(new Event('input')); h.dispatchEvent(new Event('change')); });
-    await check('the height of a straightened artwork can be corrected', () => document.getElementById('artW').value === '50' && document.getElementById('artH').value === '40');
+    await p.evaluate(() => { const h = document.getElementById('artH'); h.value = 16; h.dispatchEvent(new Event('input')); h.dispatchEvent(new Event('change')); });
+    await check('the height of a straightened artwork can be corrected', () => document.getElementById('artW').value === '20' && document.getElementById('artH').value === '16');
     await p.click('#artDone'); await sleep(300); // time for the save to reach the disk
     await p.reload(); await sleep(1500);
     await check('a straightened artwork keeps its corrected shape after reopening', () => { const c = document.querySelector('#artLibrary canvas'); return Math.abs(c.width / c.height - 1.25) < 0.02; });

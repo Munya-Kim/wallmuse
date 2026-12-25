@@ -16,7 +16,7 @@ The daily run ships these one at a time from IMPROVEMENTS.md. Items marked **Ask
 2. **Hover colours stick after a tap** on iPhone/iPad, and buttons give no feedback when pressed. Fix: wrap `:hover` in `@media (hover: hover)` and add a short `:active` press state.
 3. **The resize handle is hard to grab with a finger** (hit area 20 px radius at small wall sizes). Fix: hit area at least 22 pt radius on screen whatever the zoom.
 4. **After you hang a piece on iPhone, its size and tilt controls are off-screen** below the artwork row, and the card captions are cut off by the tab bar. Fix: scroll the selected-piece panel into view when a piece is selected; add bottom padding to the sheet.
-5. **Hint bubbles cover things.** The "Now tap an artwork" toast sits over the wall and covers the Export dialog title on iPhone SE. Fix: show toasts just above the sheet, and hide them when a dialog opens.
+5. **Hint bubbles cover things.** (Shipped 2026-12-25.) The "Now tap an artwork" toast sits over the wall and covers the Export dialog title on iPhone SE. Fix: show toasts just above the sheet, and hide them when a dialog opens.
 6. **Rows that scroll sideways give no hint** ("Favorites" and frame cards are clipped with no fade). Fix: soft fade on the clipped edge.
 7. Font list starts with Segoe UI (Windows). Put `-apple-system` first so it's always San Francisco on Apple devices.
 8. Sheet scroll bounces the whole app on iOS. Fix: `overscroll-behavior: contain` on the sheet.

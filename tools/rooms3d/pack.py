@@ -119,7 +119,7 @@ def cutout(photo, wall, render, things):
     full = cv2.morphologyEx(cv2.morphologyEx((wall < 100).astype(np.uint8), cv2.MORPH_CLOSE, disc(w / 70)), cv2.MORPH_OPEN, disc(w / 35))
     for c in cv2.findContours(full, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]:
         blob = cv2.drawContours(np.zeros((h, w), np.uint8), [c], -1, 1, -1); x, y, bw, bh = cv2.boundingRect(c)
-        if y > h * .02 and y + bh < h * .5 and cv2.contourArea(c) > .93 * cv2.contourArea(cv2.convexHull(c)) and fine[blob > 0].mean() > .15: solid = np.maximum(solid, blob)
+        if y > h * .02 and y + bh < h * .5 and cv2.contourArea(c) > .93 * cv2.contourArea(cv2.convexHull(c)) and fine[blob > 0].mean() > .15 and (wall[blob > 0] < 100).mean() > .5: solid = np.maximum(solid, blob)
     m = np.where(solid > 0, 0, m).astype(np.float32)
     # and a gap between two things that shows wall in the render, in the wall's colour, is wall
     n = cv2.GaussianBlur(yes, (0, 0), w / 55); wide = cv2.GaussianBlur(im * yes[..., None], (0, 0), w / 55) / np.maximum(n, 1e-3)[..., None]

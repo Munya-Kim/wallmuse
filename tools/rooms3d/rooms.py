@@ -186,4 +186,107 @@ def scanned_sofa():
     area((.6, -5.3, 2.5), (0, 0, 1.0), 3.4, 75, (1, .96, .9), 2)
     return dict(aspect=1.6, straight=dict(cx=0, z0=-.52, width=4.4, dist=4.6, eye=1.25), angled=dict(loc=(-2.2, -4.2, 1.3), target=(-.02, -.4), lens=31, shift_y=-.035))
 
-ROOMS = {f.__name__.replace('_', '-'): f for f in (linen_sofa, stone_console, calm_bedroom, reading_corner, scanned_sofa)}
+def slim_sofa(W, x, mat, legs, D=.86, seed=0, seat=.42, backs=2):
+    """A light modern sofa on slim legs: thin arms, loose seat and back cushions with piped seams. Stands 8 cm off the wall."""
+    y = -.08-D/2; arm = .13; sw = (W-2*arm)/backs
+    pad('base', (W-.03, D-.06, .13), (x, y, seat-.2), mat, seed=seed, puff=.4, grow=.008, res=.035)
+    pad('back', (W-2*arm+.02, .13, .5), (x, -.08-.075, seat+.1), mat, seed=seed+1, puff=.5, grow=.01, res=.035)
+    for s in (-1, 1): pad('arm', (arm, D, .4), (x+s*(W-arm)/2, y, seat-.06), mat, seed=seed+3+s, puff=.6, grow=.012, res=.028)
+    for i in range(backs):
+        cx = x+(i-(backs-1)/2)*sw
+        pad('seat', (sw-.008, D-.17, .15), (cx, y-.075, seat-.055), mat, seed=seed+7+i, puff=1.3, grow=.022, rot=(.01, 0, 0))
+        pad('bk', (sw-.02, .14, .42), (cx, -.31, seat+.225), mat, seed=seed+11+i, puff=1.6, grow=.035, rot=(-.17, 0, 0))
+    for sx in (-1, 1):
+        for sy in (-1, 1): cyl('leg', .012, seat-.26, (x+sx*(W/2-.12), y+sy*(D/2-.1), 0), legs, .001, .02)
+    return y
+
+def basket(loc, r, h):
+    m = scan('bask', 'hessian_230', .16, '#a1835a', rough=.95, bump=1, depth=.006, contrast=.8); pr = [(0, 0)]
+    for i in range(121):
+        t = i/120; pr.append((r*(.82+.2*math.sin(math.pi*min(1, t*.9+.08)))+.006*abs(math.sin(t*math.pi*h/.026)), t*h))
+    pr += [(r*.84, h), (r*.8, h*.8), (0, h*.8)]
+    lathe('basket', pr, loc, m); cyl('soil', r*.82, .02, (loc[0], loc[1], loc[2]+h*.8), simple('soil', '#2e2118', 1, bump=1, bscale=90), .004)
+
+def jute_rug(loc, r):
+    pr = [(0, .0)]+[(r*i/900, .008+.0045*abs(math.sin(i/900*r*math.pi/.021))) for i in range(1, 900)]+[(r, .001)]
+    lathe('jute', pr, (loc[0], loc[1], .001), scan('jute', 'hessian_230', .2, '#d3c19f', rough=1, bump=1, depth=.004, contrast=.5), 160)
+
+def round_table(loc, r, h, mat, legs=3, splay=.07):
+    x, y, z = loc; cyl('top', r, .028, (x, y, h-.028), mat, .01)
+    for i in range(legs):
+        a = 2*math.pi*(i+.25)/legs; c, s = math.cos(a), math.sin(a); tube('tl', [(x+c*r*.62, y+s*r*.62, h-.02), (x+c*(r*.62+splay), y+s*(r*.62+splay), 0)], .019, mat, taper=.6, smooth=False)
+
+def arc_lamp_sofa():
+    """Cream sofa under a wide empty wall, with a brass arc lamp, a plant in a basket and a jute rug."""
+    shell(scan('wall', 'painted_plaster_wall', 2.6, '#dccfbd', rough=.92, bump=.15, depth=.003, contrast=.2), -2.3, 2.3, 5, 3.1, right=True, window=[(.7, 1.9, .3, 2.8)])
+    planks(-2.3, 2.3, -5, 0, scan('oak', 'oak_veneer_01', 1.83, axis='X', rough=.45, bump=.15, depth=.0006, per_island=True, value=1.45), .16)
+    ok = scan('oakf', 'oak_veneer_01', 1.2, axis='X', rough=.4, bump=.12, depth=.0005, value=1.3); okz = scan('oakz', 'oak_veneer_01', 1.2, axis='Z', rough=.4, bump=.12, depth=.0005, value=1.3)
+    li = scan('linen', 'hessian_230', .26, '#c9bfae', rough=.95, bump=.7, depth=.0012, contrast=.45, sheen=.1)
+    slim_sofa(1.8, 0, li, okz)
+    cushion('c1', .46, .46, .15, scan('sand', 'hessian_230', .4, '#a59a86', rough=.95, bump=.8, depth=.002, contrast=.6), (-.52, -.5, .7), (-.36, .1, .1), 1, 4.2, -.12)
+    cushion('c2', .44, .44, .15, scan('rust', 'hessian_230', .3, '#80604f', rough=.95, bump=.8, depth=.0016, contrast=.6), (.5, -.5, .69), (-.36, -.08, -.08), 2, 4.2, -.12)
+    jute_rug((.05, -1.35, 0), 1.15); round_table((.12, -1.42, 0), .4, .36, ok)
+    vase('v', [(.035, 0), (.075, .05), (.08, .11), (.045, .17), (.028, .2), (.034, .215)], (.2, -1.4, .36), simple('cer', '#e9e2d5', .5, bump=.3, bscale=30, speckle=.25), .005)
+    r = random.Random(8); st = simple('st', '#6d5a40', .9)
+    for d in ((-.3, 0, 1), (.2, .1, 1), (.05, -.2, 1)): branch('tw', (.2, -1.4, .5), d, r.uniform(.24, .34), st, leafmat('dry', '#a88a58', '#cdb98c', .35), r, .028, .012, 60, .5, 1, .0016, .1)
+    book('b', .24, .18, .024, (-.06, -1.46, .36), simple('bk', '#b7ab97', .8, bump=.2, bscale=400), .3)
+    basket((-1.06, -.36, 0), .19, .34); place('pachira_aquatica_01', (-1.06, -.36, .26), 1.2, 1.12, only='_a')
+    br = simple('brass', '#a08455', .3, 1); lx, ly = 1.1, -.34
+    cyl('lb', .14, .022, (lx, ly, 0), br, .006); tube('arc', [(lx, ly, .02), (lx, ly, 1.25)]+[(lx-.2+.2*math.cos(t*math.pi/32), ly, 1.25+.29*math.sin(t*math.pi/32)) for t in range(1, 25)]+[(lx-.4, ly, 1.43)], .009, br, smooth=False)
+    dome = [(.165*math.sin(a), .13*math.cos(a)) for a in [math.pi/2*i/24 for i in range(24, -1, -1)]]
+    lathe('dome', dome+[(max(0, q-.004), z-.004) for q, z in reversed(dome)], (lx-.4, ly, 1.3), simple('dm', '#efe8dc', .45)); point((lx-.4, ly, 1.34), 5)
+    sun((.35, 0, 1.7), (-2.3, -1.6, 3.15), 2.6, 5, (1, .88, .74)); world((.86, .92, 1), .85); area((.4, -4.7, 2.6), (0, 0, 1.2), 3, 74, (1, .95, .88))
+    return dict(aspect=.8, straight=dict(cx=0, z0=-.5, width=2.8, dist=4.6, eye=1.2), angled=dict(loc=(-1.9, -3.9, 1.25), target=(.02, -.3), lens=48, shift_y=.03), exposure=.45)
+
+def egg_chair(loc, mat, legm, rot=0):
+    """A round shell chair: a bowl that rises at the back, with a loose seat cushion."""
+    bm = bmesh.new(); N, M = 96, 30; G = []
+    for j in range(M+1):
+        row = []
+        for i in range(N):
+            a = 2*math.pi*i/N; back = (1+math.sin(a))/2; T = math.radians(62+66*back**1.25); t = T*j/M
+            row.append(bm.verts.new((.43*math.sin(t)*math.cos(a), .40*math.sin(t)*math.sin(a)+.05*back*(j/M)**2, .36*(1-math.cos(t)))))
+        G.append(row)
+    for j in range(M):
+        for i in range(N):
+            k = (i+1) % N
+            if j == 0:
+                if i == 0: bm.faces.new(G[1])
+            else: bm.faces.new((G[j][i], G[j][k], G[j+1][k], G[j+1][i]))
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS'); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = obj('egg', bm, mat, True, (loc[0], loc[1], loc[2]+.2), (0, 0, rot)); x = o.modifiers.new('t', 'SOLIDIFY'); x.thickness = .05; x.offset = -1
+    x = o.modifiers.new('b', 'BEVEL'); x.width = .02; x.segments = 4; x.limit_method = 'ANGLE'; x = o.modifiers.new('s', 'SUBSURF'); x.levels = x.render_levels = 1
+    lathe('eggseat', smooth_prof([(0, .1), (.24, .1), (.31, .13), (.325, .165), (.29, .2), (.18, .218), (0, .222)]), (loc[0], loc[1]-.03, loc[2]+.26), mat)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            p = Matrix.Rotation(rot, 3, 'Z') @ Vector((sx, sy, 0)); tube('el', [(loc[0]+p.x*.13, loc[1]+p.y*.13, .235), (loc[0]+p.x*.27, loc[1]+p.y*.25, 0)], .014, legm, taper=.65, smooth=False)
+
+def brown_lounge():
+    """A round chair and a walnut table against a deep brown wall, with one patch of sun."""
+    shell(scan('wall', 'painted_plaster_wall', 2.6, '#665a50', rough=.9, bump=.12, depth=.003, contrast=.18), -2.2, 2.2, 5, 3.1, right=True, window=[(1.35, 2.15, .7, 2.5)])
+    planks(-2.2, 2.2, -5, 0, scan('ash', 'oak_veneer_01', 1.83, '#cdbfab', axis='X', rough=.45, bump=.15, depth=.0006, per_island=True, contrast=.5), .17)
+    te = scan('teddy', 'curly_teddy_natural', .33, '#cbb699', rough=1, bump=.9, depth=.004, contrast=.9, sheen=.2); wa = scan('wal', 'walnut_veneer', .9, axis='X', rough=.35, bump=.12, depth=.0005, value=.62)
+    dk = simple('dk', '#2b1d15', .45); egg_chair((-.5, -.72, 0), te, dk, -.45)
+    round_table((.42, -.62, 0), .27, .44, wa, 3, .06)
+    book('b', .24, .17, .02, (.42, -.62, .44), simple('bk', '#ddd4c5', .7, bump=.2, bscale=400), .25); book('b2', .2, .15, .016, (.43, -.62, .46), simple('bk2', '#e9e3d8', .7), .05)
+    px, py = .72, -.4; cyl('cord', .003, 1.3, (px, py, 1.8), simple('cord', '#1c1613', .6), .0005)
+    pr = smooth_prof([(.016, .17), (.03, .14), (.1, .1), (.15, .05), (.158, .0)]); lathe('pend', pr+[(q-.004, z) for q, z in reversed(pr)], (px, py, 1.63), simple('pm', '#5f4a3a', .4)); point((px, py, 1.68), 3.5)
+    sun((.62, 0, 1.0), (-2.2, -1.75, 1.65), 6.5, .9, (1, .84, .66)); world((.86, .92, 1), .6); area((.6, -4.7, 2.5), (0, 0, 1.2), 2.8, 78, (1, .95, .88))
+    return dict(aspect=.8, straight=dict(cx=-.03, z0=-.45, width=2.45, dist=4.4, eye=1.15), angled=dict(loc=(-1.75, -3.6, 1.2), target=(.08, -.25), lens=50, shift_y=.0), exposure=.45)
+
+def twin_lamps():
+    """Evening light: a taupe sofa between two ceramic lamps on slim black tables."""
+    shell(scan('wall', 'painted_plaster_wall', 2.6, '#d9d3c8', rough=.92, bump=.12, depth=.003, contrast=.15), -2.4, 2.4, 5, 3.1, right=True)
+    planks(-2.4, 2.4, -5, 0, scan('walf', 'walnut_veneer', 1.8, axis='X', rough=.3, bump=.12, depth=.0005, per_island=True, value=.6), .15)
+    slim_sofa(1.62, 0, scan('taupe', 'hessian_230', .26, '#a1988b', rough=.95, bump=.7, depth=.0012, contrast=.5, sheen=.1), simple('dk', '#2b1d15', .45), seed=30)
+    cm = scan('cush', 'hessian_230', .3, '#b3a99a', rough=.95, bump=.8, depth=.0016, contrast=.6)
+    for s in (-1, 1):
+        cushion('c', .44, .44, .15, cm, (s*.48, -.5, .69), (-.36, -s*.12, -s*.12), 40+s, 4.2, -.12)
+        x, y = s*1.08, -.36; bl = simple('blk', '#191715', .4, .5); cyl('tt', .19, .014, (x, y, .5), bl, .004); cyl('tp', .011, .49, (x, y, .01), bl, .001); cyl('tb', .15, .012, (x, y, 0), bl, .004)
+        vase('lb', [(.055, 0), (.082, .05), (.075, .11), (.036, .19), (.018, .25), (.014, .29)], (x, y, .514), simple('cer', '#ece6da', .3, bump=.15, bscale=20), .004)
+        lathe('sh', [(.145, 0), (.14, .18), (.138, .18), (.143, 0), (.145, 0)], (x, y, .8), translucent('shm', '#f5ead6', .55)); point((x, y, .89), 9, (1, .7, .42), .035)
+    rug('rug', 2.9, 1.5, (0, -1.15, 0), fabric('wool', '#ece7de'), strands=130000, length=.006)
+    world((.8, .87, 1), .5); area((-.8, -4.7, 2.7), (0, 0, 1.2), 3, 62, (1, .96, .92))
+    return dict(aspect=.8, straight=dict(cx=0, z0=-.5, width=2.8, dist=4.6, eye=1.15), angled=dict(loc=(-1.9, -3.9, 1.2), target=(.02, -.3), lens=48, shift_y=.03), exposure=.6)
+
+ROOMS = {f.__name__.replace('_', '-'): f for f in (linen_sofa, stone_console, calm_bedroom, reading_corner, scanned_sofa, arc_lamp_sofa, brown_lounge, twin_lamps)}

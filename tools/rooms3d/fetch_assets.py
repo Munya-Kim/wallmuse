@@ -1,9 +1,9 @@
 """Downloads scanned models and materials from Poly Haven (polyhaven.com, CC0: free for any use) and checks each file.
 
 Usage: python3 fetch_assets.py <folder> model|texture <resolution> <name>...
-For the scanned sofa room:
+For the rooms that use scans:
   python3 fetch_assets.py /tmp/assets model 2k coffee_table_round_01 wooden_bowl_01 ceramic_vase_02 pachira_aquatica_01
-  python3 fetch_assets.py /tmp/assets texture 2k painted_plaster_wall oak_veneer_01 hessian_230"""
+  python3 fetch_assets.py /tmp/assets texture 2k painted_plaster_wall oak_veneer_01 hessian_230 rough_linen curly_teddy_natural walnut_veneer"""
 import sys, json, os, hashlib, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 out, kind, res, ids = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]

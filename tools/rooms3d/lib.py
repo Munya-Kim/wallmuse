@@ -312,6 +312,7 @@ def planks(x0, x1, y0, y1, mat, w=.18, l=1.9, gap=.0012):
         while x < x1:
             L = l*rnd.uniform(.75, 1.15); board(x+L/2, y+w/2, L, w); x += L
         y += w
+    box('underfloor', (x1-x0, y1-y0, .02), ((x0+x1)/2, (y0+y1)/2, -.04), simple('gap', '#2a1d13', .9), 0)
     o = obj('floor', bm, mat, False); m = o.modifiers.new('b', 'BEVEL'); m.width = .0012; m.segments = 2; return o
 
 def rug(name, w, d, loc, mat, h=.018, strands=140000, length=.009, round_=False, seed=1):

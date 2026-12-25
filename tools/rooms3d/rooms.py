@@ -1,4 +1,4 @@
-import math, random
+import bpy, math, random
 from mathutils import Vector
 from lib import *
 from scans import scan, place, pad
@@ -290,3 +290,6 @@ def twin_lamps():
     return dict(aspect=.8, straight=dict(cx=0, z0=-.5, width=2.8, dist=4.6, eye=1.15), angled=dict(loc=(-1.9, -3.9, 1.2), target=(.02, -.3), lens=48, shift_y=.03), exposure=.6)
 
 ROOMS = {f.__name__.replace('_', '-'): f for f in (linen_sofa, stone_console, calm_bedroom, reading_corner, scanned_sofa, arc_lamp_sofa, brown_lounge, twin_lamps)}
+
+import catalog
+ROOMS.update(catalog.ROOMS)

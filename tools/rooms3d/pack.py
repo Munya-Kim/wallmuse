@@ -8,6 +8,7 @@ Naming rooms only rewrites those rooms' picture files, for a quick look; rooms3d
 
 <renders folder>/<room>/ is what render.py wrote. Writes rooms/<room>.js, rooms/<room>-angled.js rooms/thumbs/<room>.jpg and rooms/rooms3d.js."""
 import base64, json, pathlib, sys
+from concurrent.futures import ProcessPoolExecutor
 import cv2
 import numpy as np
 
@@ -59,10 +60,30 @@ def follow(render, photo, mask):
     return cv2.remap(mask, xx + back[..., 0], yy + back[..., 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
 
 
+def borders(photo, wall):
+    """The straight lines where the wall meets skirting, ceiling and side walls, as (point, point, inward normal), moved to where the photo has them."""
+    h, w = wall.shape; hull = cv2.convexHull(cv2.findNonZero((wall > 127).astype(np.uint8)))
+    p = cv2.approxPolyDP(hull, w / 250, True)[:, 0].astype(np.float32); mid = p.mean(0)
+    im = cv2.GaussianBlur(photo, (0, 0), 1).astype(np.float32); W = cv2.GaussianBlur(wall, (0, 0), 1); found = []
+    for a, b in zip(p, np.roll(p, -1, 0)):
+        size = np.hypot(*(b - a)); edge = any(max(a[i], b[i]) < 3 or min(a[i], b[i]) > z - 4 for i, z in ((0, w), (1, h)))
+        if size < w / 12 or edge: continue
+        n = np.array([a[1] - b[1], b[0] - a[0]]) / size; n = n if (mid - a) @ n > 0 else -n
+        t = np.linspace(.02, .98, 400)[:, None]; look = lambda im, q: cv2.remap(im, q[:, 0].astype(np.float32), q[:, 1].astype(np.float32), cv2.INTER_LINEAR).reshape(len(q), -1)
+        bare = look(W, a + (b - a) * t + n * w / 90)[:, 0] > 200   # where no furniture stands in front of the line
+        if bare.sum() < 40: continue
+        t = t[bare]; reach = max(4, round(w / 130)); o = np.arange(-reach * 2, reach * 2 + 1) / 2
+        step = np.stack([np.abs(look(im, a + (b - a) * t + n * (d + 1.5)) - look(im, a + (b - a) * t + n * (d - 1.5))).max(1).clip(0, 40) for d in o])
+        best = max(((step[np.clip(np.round((i + (j - i) * t[:, 0])).astype(int), 0, len(o) - 1), np.arange(len(t))].mean() - .25 * (abs(o[i]) + abs(o[j])) / 2, i, j) for i in range(len(o)) for j in range(len(o)) if abs(i - j) <= reach))
+        a2, b2 = a + n * o[best[1]], b + n * o[best[2]]; n = np.array([a2[1] - b2[1], b2[0] - a2[0]]) / np.hypot(*(b2 - a2)); found.append((a2, b2, n if (mid - a2) @ n > 0 else -n))
+    return found
+
+
 def cutout(photo, wall, render, things):
     """The wall mask of a render, fitted to the photo made from it, where outlines moved by a few pixels.
     Near each outline a pixel counts as wall as far as its colour is nearer the wall's than the object's, both measured close by."""
     h, w = photo.shape[:2]
+    lines = borders(photo, cv2.resize(wall, (w, h), interpolation=cv2.INTER_LINEAR))
     wall = follow(cv2.resize(render, (w, h), interpolation=cv2.INTER_AREA), photo, cv2.resize(wall, (w, h), interpolation=cv2.INTER_LINEAR))
     r = max(3, round(w / 200)); k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
     yes = (cv2.erode(wall, k) > 250).astype(np.float32); no = (cv2.dilate(wall, k) < 5).astype(np.float32)
@@ -90,14 +111,38 @@ def cutout(photo, wall, render, things):
         m = np.maximum(m, cv2.GaussianBlur(cv2.dilate(plain, disc(3)).astype(np.float32), (0, 0), 1) * (things < .3))
         use = cv2.GaussianBlur((close & hull & (1 - cv2.dilate(missed, disc(R * 1.3)))).astype(np.float32), (0, 0), 1)
         m = m * (1 - use) + use * np.clip((1 - things) * 1.6 - .3, 0, 1) * hull
+    # inside anything broad (a lamp shade, a globe, a chair) there is no wall, even where it is as pale and plain as one
+    disc = lambda n: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * round(n) + 1,) * 2)
+    solid = cv2.erode(cv2.morphologyEx((wall < 100).astype(np.uint8), cv2.MORPH_OPEN, disc(w / 100)), disc(w / 300))
+    # a woven lampshade: many small holes, but round and full as a whole, so it is kept as it is
+    fine = cv2.GaussianBlur((cv2.morphologyEx(wall, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)) > 100).astype(np.float32), (0, 0), w / 80)
+    full = cv2.morphologyEx(cv2.morphologyEx((wall < 100).astype(np.uint8), cv2.MORPH_CLOSE, disc(w / 70)), cv2.MORPH_OPEN, disc(w / 35))
+    for c in cv2.findContours(full, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]:
+        blob = cv2.drawContours(np.zeros((h, w), np.uint8), [c], -1, 1, -1); x, y, bw, bh = cv2.boundingRect(c)
+        if y > h * .02 and y + bh < h * .5 and cv2.contourArea(c) > .93 * cv2.contourArea(cv2.convexHull(c)) and fine[blob > 0].mean() > .15: solid = np.maximum(solid, blob)
+    m = np.where(solid > 0, 0, m).astype(np.float32)
+    # and a gap between two things that shows wall in the render, in the wall's colour, is wall
+    n = cv2.GaussianBlur(yes, (0, 0), w / 55); wide = cv2.GaussianBlur(im * yes[..., None], (0, 0), w / 55) / np.maximum(n, 1e-3)[..., None]
+    gap = cv2.erode((wall > 200).astype(np.uint8), disc(w / 250)) & (np.abs(cv2.GaussianBlur(im, (0, 0), 1) - wide).max(2) < 30)
+    m = np.maximum(m, cv2.GaussianBlur(gap.astype(np.float32), (0, 0), 1))
+    # between the fronds of a palm: whatever has the wall's colour is wall
+    m = np.maximum(m, np.clip((42 - np.abs(im - wide).max(2)) / 22, 0, 1) * np.clip((fine - .15) / .06, 0, 1) * (cv2.dilate(solid, disc(w / 100)) == 0))
+    # rule the wall's own borders straight: just inside one, a pixel is wall when the wall a little further in is
+    yy, xx = np.mgrid[:h, :w].astype(np.float32); D = w / 70; clear = 1 if things is None else 1 - things
+    for a, b, n in lines:
+        d = (xx - a[0]) * n[0] + (yy - a[1]) * n[1]; band = (d > -1) & (d < D)
+        inner = cv2.remap(m, (xx + n[0] * (D - d)).astype(np.float32), (yy + n[1] * (D - d)).astype(np.float32), cv2.INTER_LINEAR)
+        m = np.where(band, np.maximum(m, inner * clear * (solid == 0)), m)
+    for a, b, n in lines: m = (m * np.clip((xx - a[0]) * n[0] + (yy - a[1]) * n[1] + .5, 0, 1)).astype(np.float32)
     return (cv2.GaussianBlur(m.astype(np.float32), (0, 0), .8) * 255).astype(np.uint8)
 
 
-out = []
 THUMBS = ROOT / 'rooms/thumbs'
 THUMBS.mkdir(exist_ok=True)
-for r in ROOMS:
-    if ONLY and r['id'] not in ONLY: continue
+
+
+def pack(r):
+    """Writes one room's files and returns its line in rooms3d.js."""
     d = SRC / r['id']
     info = json.loads((d / 'room.json').read_text())
     img, ang, light = (cv2.imread(str(d / f'{n}.png')) for n in ('straight', 'angled', 'light'))
@@ -141,11 +186,14 @@ for r in ROOMS:
     tw = cv2.resize(img, (240, 300) if tall else (420, 262), interpolation=cv2.INTER_AREA)
     cv2.imwrite(str(THUMBS / f"{r['id']}.jpg"), tw, [cv2.IMWRITE_JPEG_QUALITY, 82, cv2.IMWRITE_JPEG_OPTIMIZE, 1])
     px, floor = small[bare], small[-12:, :].mean((0, 1))
-    out.append({k: v for k, v in dict(
+    return {k: v for k, v in dict(
         id=r['id'], name=r['name'], kind=r['kind'], photo=True, tall=tall, wallWidthCm=round(per * 1600), wallCm=[round(info['widthCm']), round(seen)],
         artX=r.get('artX'), artY=r['artY'], wall=[hexa(np.percentile(px, 70, 0)), hexa(np.percentile(px, 35, 0))], floor=hexa(floor),
         sizeNote='A 3D room built to real size. ' + r['note'], quad=[[round(x0 + x * uw, 2), round(y * 1000, 2)] for x, y in info['quad']],
-        thumb=f"rooms/thumbs/{r['id']}.jpg").items() if v is not None})
+        thumb=f"rooms/thumbs/{r['id']}.jpg").items() if v is not None}
+
+
+with ProcessPoolExecutor(4) as pool: out = list(pool.map(pack, [r for r in ROOMS if not ONLY or r['id'] in ONLY]))
 if not ONLY: (ROOT / 'rooms/rooms3d.js').write_text(
     "/* WallMuse's own 3D rooms, listed before the photo rooms. Made by tools/rooms3d/pack.py, so change them there.\n"
     ' * quad = where the four corners of the straight picture land in the side view, in 1600 x 1000 units. */\n'

@@ -201,7 +201,7 @@ def slim_sofa(W, x, mat, legs, D=.86, seed=0, seat=.42, backs=2):
     return y
 
 def basket(loc, r, h):
-    m = scan('bask', 'hessian_230', .16, '#a1835a', rough=.95, bump=1, depth=.006, contrast=.8); pr = [(0, 0)]
+    m = scan('bask', 'hessian_230', .16, '#c6aa82', rough=.95, bump=1, depth=.006, contrast=.8); pr = [(0, 0)]
     for i in range(121):
         t = i/120; pr.append((r*(.82+.2*math.sin(math.pi*min(1, t*.9+.08)))+.006*abs(math.sin(t*math.pi*h/.026)), t*h))
     pr += [(r*.84, h), (r*.8, h*.8), (0, h*.8)]

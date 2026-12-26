@@ -1389,10 +1389,14 @@
   document.querySelectorAll('#interiorSubtabs button').forEach((b) => b.addEventListener('click', () => {
     state.interiorSub = b.dataset.sub;
     renderInteriors();
-    // on a phone the options are below the fold, so bring them up
+    showRoomOptions();
+  }));
+  // on a phone the options are below the fold, so bring them up
+  function showRoomOptions() {
     const body = $('sheetBody');
     scrollSheet(body.scrollTop + $('interiorSubtabs').getBoundingClientRect().top - body.getBoundingClientRect().top, true);
-  }));
+  }
+  $('btnRoomOptions').addEventListener('click', showRoomOptions);
   document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
     if (state.camera) { toast('Exit the camera view first.'); return; }
     if (isTall() && !model() && b.dataset.view === 'angled') { toast('The angled view works on the 3D rooms and the wide rooms.'); return; }

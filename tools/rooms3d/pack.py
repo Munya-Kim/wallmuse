@@ -183,8 +183,8 @@ def pack(r):
     seen = info['widthCm'] / info['aspect'] - info['floorCm'] - 9
     put(r['id'], dict(img=jpg(img), wall=png(wall), light=dict(shadow=r['shadow'], gain=gain, power=power, map=jpg(lm.astype(np.uint8), 92))))
     put(r['id'] + '-angled', dict(img=jpg(ang), wall=png(awall)))
-    tw = cv2.resize(img, (480, 600) if tall else (840, 525), interpolation=cv2.INTER_AREA)
-    cv2.imwrite(str(THUMBS / f"{r['id']}.jpg"), tw, [cv2.IMWRITE_JPEG_QUALITY, 80, cv2.IMWRITE_JPEG_OPTIMIZE, 1])
+    tw = cv2.resize(img, (240, 300) if tall else (420, 262), interpolation=cv2.INTER_AREA)
+    cv2.imwrite(str(THUMBS / f"{r['id']}.jpg"), tw, [cv2.IMWRITE_JPEG_QUALITY, 82, cv2.IMWRITE_JPEG_OPTIMIZE, 1])
     px, floor = small[bare], small[-12:, :].mean((0, 1))
     return {k: v for k, v in dict(
         id=r['id'], name=r['name'], kind=r['kind'], photo=True, tall=tall, wallWidthCm=round(per * 1600), wallCm=[round(info['widthCm']), round(seen)],

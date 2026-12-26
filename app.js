@@ -1347,7 +1347,7 @@
       const card = el('div', 'int-card' + (on ? ' on' : '') + (item.kind === 'scene' && item.sc.tall ? ' tall' : ''));
       card.setAttribute('role', 'button');
       const c = document.createElement(item.kind === 'scene' ? 'img' : 'canvas');
-      if (item.kind !== 'scene') { c.width = 840; c.height = 525; }
+      if (item.kind !== 'scene') { c.width = 420; c.height = 262; }
       if (item.kind === 'scene') {
         c.loading = 'lazy'; // with 100 rooms, only fetch the pictures that scroll into view
         c.decoding = 'async';

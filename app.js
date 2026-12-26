@@ -1267,12 +1267,14 @@
     artChanged();
   });
   $('artH').addEventListener('input', (e) => { if (modalArt.quad) return; const v = parseFloat(e.target.value); if (v > 0) { modalArt.widthCm = clamp(fromIn(v) * modalArt.art.width / modalArt.art.height, 1, 1000); fillArtModal('h'); artChanged(); } });
-  $('artDone').addEventListener('click', () => {
+  function closeArtModal() {
     clearTimeout(modalArt._t); // save now: the app may be closed straight after
     DB.put('artworks', artRecord(modalArt)).catch(() => {});
     $('artModal').hidden = true;
     refreshAll();
-  });
+  }
+  $('artDone').addEventListener('click', closeArtModal);
+  $('artWhite').addEventListener('click', () => { closeArtModal(); openExport('white', modalArt); });
   $('artCrop').addEventListener('click', async () => {
     const a = modalArt;
     $('artModal').hidden = true;
@@ -2193,18 +2195,61 @@
   document.querySelectorAll('#expShape button').forEach((b) => {
     b.addEventListener('click', () => { pickShape(b.dataset.v); prepareExport(); });
   });
+  // White background: one painting by itself, straight on, with no frame, shadow or room light, so its colours are exact.
+  let expKind = 'room', expArt = null;
+  const WHITE_MARGIN = 0.08; // of the painting's longer side, the same on all four sides
+  const MAX_PIXELS = 16e6; // iPhones can't make a bigger canvas
+  function renderOnWhite(a) {
+    const w = a.art.width, h = a.art.height, m = Math.max(w, h) * WHITE_MARGIN;
+    const s = Math.min(1, Math.sqrt(MAX_PIXELS / ((w + m * 2) * (h + m * 2))));
+    const aw = Math.max(1, Math.round(w * s)), ah = Math.max(1, Math.round(h * s)), am = Math.round(m * s);
+    const c = document.createElement('canvas');
+    c.width = aw + am * 2; c.height = ah + am * 2;
+    const g = c.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(a.art, am, am, aw, ah);
+    return c;
+  }
+  const hungArts = () => [...new Set(state.pieces.map(artOf).filter(Boolean))];
+  function showExportOptions() {
+    const white = expKind === 'white', arts = hungArts();
+    if (white && !arts.includes(expArt)) arts.unshift(expArt);
+    document.querySelectorAll('#expKind button').forEach((x) => x.classList.toggle('on', x.dataset.v === expKind));
+    $('expKind').hidden = !hungArts().length; // nothing on the wall, so there is no room picture to offer
+    $('expShapeRow').hidden = white || isTall(); // tall rooms only come out as Portrait
+    $('expArtRow').hidden = !white || arts.length < 2;
+    $('expArts').replaceChildren(...arts.map((a) => {
+      const b = el('button', a === expArt ? 'on' : '', a.name);
+      b.addEventListener('click', () => { expArt = a; showExportOptions(); prepareExport(); });
+      return b;
+    }));
+  }
+  function openExport(kind, art) {
+    expKind = kind;
+    expArt = art;
+    pickShape(viewKey);
+    showExportOptions();
+    $('exportModal').hidden = false;
+    prepareExport();
+  }
+  document.querySelectorAll('#expKind button').forEach((b) => {
+    b.addEventListener('click', () => { expKind = b.dataset.v; showExportOptions(); prepareExport(); });
+  });
   async function exportBlob() {
-    if (!state.interiorId && !state.camera) {
+    const white = expKind === 'white';
+    if (!white && !state.interiorId && !state.camera) {
       await window.WM_loadPhoto(scene());
       if (state.wallColor) await window.WM_loadWall(scene());
       if (wantsSideView()) await window.WM_loadAngled(scene());
     }
     return new Promise((res, rej) => {
-      const c = renderExport(expShape, EXPORT_SCALE);
+      const c = white ? renderOnWhite(expArt) : renderExport(expShape, EXPORT_SCALE);
       c.toBlob((b) => (b ? res(b) : rej(new Error('Could not make the picture.'))), 'image/jpeg', 0.93);
     });
   }
-  const fileName = () => (state.projectName.trim() || 'wallmuse-mockup').replace(/[\\/:*?"<>|]+/g, '-') + '.jpg';
+  const fileName = () => (expKind === 'white' ? `${expArt.name.trim() || 'Artwork'} on white` : state.projectName.trim() || 'wallmuse-mockup').replace(/[\\/:*?"<>|]+/g, '-') + '.jpg';
   // The picture is made before any button is tapped: Safari only opens the share sheet
   // straight after a tap, so there is no time to draw it then.
   let expFile = null, expUrl = '', expRun = 0;
@@ -2244,10 +2289,8 @@
   }
   $('btnExport').addEventListener('click', () => {
     if (!state.pieces.some((p) => p.artId)) { toast('Hang an artwork on the wall first.'); return; }
-    $('expShapeRow').hidden = isTall(); // tall rooms only come out as Portrait
-    pickShape(viewKey);
-    $('exportModal').hidden = false;
-    prepareExport();
+    const s = selected();
+    openExport('room', (s && artOf(s)) || hungArts()[0]);
   });
   $('exportCancel').addEventListener('click', () => { $('exportModal').hidden = true; });
   $('exportGo').addEventListener('click', () => {

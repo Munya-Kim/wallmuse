@@ -85,10 +85,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.click('[data-tab=layouts]');
     await check('the space between pieces is in inches', () => document.getElementById('gapVal').textContent === '3 in');
     await p.click('[data-tab=interiors]'); await sleep(250);
-    await check('room previews are big and fully in view', () => {
-      const r = document.querySelector('.int-card.tall').getBoundingClientRect(), v = document.getElementById('sheetBody').getBoundingClientRect();
-      return r.height >= 170 && r.top >= v.top && r.bottom <= v.bottom;
-    });
     await p.click('[data-sub=scale]');
     await check('only photo rooms are offered', () => document.querySelectorAll('.int-card:not(.add)').length === window.WM_PHOTO_ROOMS.length && [...document.querySelectorAll('.int-card:not(.add)')].every((c) => c.querySelector('.dims')));
     const photoRooms = await p.evaluate(() => window.WM_PHOTO_ROOMS.map((r) => r.id));

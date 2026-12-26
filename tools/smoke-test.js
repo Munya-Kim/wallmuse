@@ -173,12 +173,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     fs.writeFileSync(`${out}/${tag}-poster.png`, Buffer.from(poster.url.split(',')[1], 'base64'));
     await (await p.$('#artInput')).uploadFile(`${out}/${tag}-poster.png`);
     await p.waitForFunction(() => !document.getElementById('cropModal').hidden, { timeout: 5000 }); await sleep(300);
+    await check('a new photo of a painting comes up already straightened', () => {
+      const c = document.getElementById('cropCanvas'), r = c.width / c.height;
+      return Math.abs(r - 1.5) < 0.06 && !document.getElementById('straightHint').hidden;
+    });
+    await check('the Apply button is on screen', () => { const c = document.getElementById('cropApply').getBoundingClientRect(); return c.bottom <= document.querySelector('#cropModal .modal-card').getBoundingClientRect().bottom && c.bottom <= innerHeight; });
+    await p.screenshot({ path: `${out}/${tag}-9-auto.png` });
+    await p.click('#cropReset'); await sleep(200);
+    await check('Reset brings back the whole photo', () => { const c = document.getElementById('cropCanvas'); return Math.abs(c.width / c.height - 4 / 3) < 0.02; });
     await p.click('[data-mode=straighten]'); await sleep(200);
     const cb = await (await p.$('#cropCanvas')).boundingBox(), pad = 16;
     const at = ([x, y]) => [cb.x + pad + x * (cb.width - pad * 2), cb.y + pad + y * (cb.height - pad * 2)];
-    const from = [[0.12, 0.12], [0.88, 0.12], [0.88, 0.88], [0.12, 0.88]];
+    // the dots start on the corners the app found: pull each one away and put it back
     for (let i = 0; i < 4; i++) {
-      await p.mouse.move(...at(from[i])); await p.mouse.down();
+      await p.mouse.move(...at(poster.corners[i])); await p.mouse.down();
+      await p.mouse.move(...at(poster.corners[i].map((v) => v * 0.7 + 0.15)), { steps: 3 });
       await p.mouse.move(...at(poster.corners[i]), { steps: 4 });
       if (i === 1) await p.screenshot({ path: `${out}/${tag}-9-straighten-drag.png` });
       await p.mouse.up();

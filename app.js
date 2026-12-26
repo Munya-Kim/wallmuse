@@ -1198,6 +1198,7 @@
   async function onArtFiles(input) {
     const files = [...input.files];
     input.value = '';
+    let straightened = 0;
     for (let i = 0; i < files.length; i++) {
       try {
         const { src, img } = await fileToImage(files[i], 2400);
@@ -1205,9 +1206,12 @@
         const name = /^(IMG|DSC|PXL|image)[-_ ]?\d+/i.test(base) || !base ? nextArtName() : base;
         let opts = { name };
         if (files.length === 1) {
-          const r = await openCrop(img, 0, null);
+          const r = await openCrop(img, 0, null, null, null, true);
           if (!r) return;
           opts = Object.assign(opts, { rotation: r.rotation, crop: r.crop, quad: r.quad, quadRatio: r.quadRatio });
+        } else {
+          const found = window.WM_findPainting(rotatedCanvas(img, 0));
+          if (found && found.sure) { opts.quad = found.quad; straightened++; }
         }
         const a = await addArtwork(src, img, opts);
         placeArt(a.id);
@@ -1217,6 +1221,7 @@
       }
     }
     if (files.length > 1) setTab('artwork');
+    if (straightened) toast(`Straightened ${straightened} of ${files.length} photos. To change one, tap its ⋮, then Crop & straighten.`, 6000);
   }
   $('artInput').addEventListener('change', (e) => onArtFiles(e.target));
   $('artInput2').addEventListener('change', (e) => onArtFiles(e.target));
@@ -1229,7 +1234,7 @@
     $('artName').value = a.name;
     fillArtModal();
     $('artSizeHint').textContent = a.quad
-      ? 'Enter the real size of the artwork. The shape was worked out from the corners you placed, so correct the height if it is a little off.'
+      ? 'Enter the real size of the artwork. The shape was worked out from the photo, so correct the height if it is a little off.'
       : "Enter the real size of the artwork. Height follows the image's shape.";
     $('artModal').hidden = false;
     if (isNew) setTimeout(() => $('artW').select(), 50);
@@ -1758,7 +1763,7 @@
 
   /* ---------------- crop modal ---------------- */
   const cc = $('cropCanvas');
-  const crop = { img: null, rot: 0, R: null, rect: null, ratio: 0, resolve: null, s: 1, dpr: 1, drag: null, mode: 'crop', quad: null, quadRatio: null, base: null, pad: 0 };
+  const crop = { img: null, rot: 0, R: null, rect: null, ratio: 0, resolve: null, s: 1, dpr: 1, drag: null, mode: 'crop', quad: null, quadRatio: null, base: null, pad: 0, found: undefined, auto: false };
   function buildRatioChips() {
     const box = $('ratioChips');
     box.textContent = '';
@@ -1787,17 +1792,27 @@
     const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
     crop.rect = { x: clamp(cx - w / 2, 0, R.width - w), y: clamp(cy - h / 2, 0, R.height - h), w, h };
   }
+  // Where the painting seems to be in the photo. Looked for once per photo.
+  function foundPainting() {
+    if (crop.found === undefined) crop.found = window.WM_findPainting(rotatedCanvas(crop.img, crop.rot));
+    return crop.found;
+  }
   function setCropMode(mode) {
     crop.mode = mode;
     if (mode === 'straighten') {
       crop.base = rotatedCanvas(crop.img, crop.rot);
+      if (!crop.quad && foundPainting()) { crop.quad = crop.found.quad; crop.moved = crop.auto = true; }
       crop.corners = (crop.quad || [[0.12, 0.12], [0.88, 0.12], [0.88, 0.88], [0.12, 0.88]]).map((c) => c.slice());
     } else {
       crop.base = null;
     }
     document.querySelectorAll('#cropMode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
     $('ratioChips').hidden = mode === 'straighten';
-    $('straightHint').hidden = mode !== 'straighten';
+    const hint = mode === 'straighten'
+      ? (crop.auto ? 'The dots are on the edges WallMuse found. Drag any that are not on a corner of your artwork.' : 'Photo not straight? Drag the four dots onto the corners of your artwork.')
+      : (crop.auto ? 'Straightened for you. Edge off? Tap Straighten. Reset brings back the whole photo.' : '');
+    $('straightHint').textContent = hint;
+    $('straightHint').hidden = !hint;
   }
   // Going back to Crop shows the straightened picture, ready to trim.
   document.querySelectorAll('#cropMode button').forEach((b) => b.addEventListener('click', () => {
@@ -1809,10 +1824,12 @@
   function turnPhoto(quarters) {
     crop.rot = (crop.rot + quarters * 90) % 360;
     // the corners turn with the photo
-    if (crop.quad) for (let i = 0; i < quarters; i++) {
-      crop.quad = crop.quad.map(([x, y]) => [1 - y, x]);
-      crop.quad.unshift(crop.quad.pop());
-    }
+    const turned = (quad) => {
+      for (let i = 0; i < quarters; i++) { quad = quad.map(([x, y]) => [1 - y, x]); quad.unshift(quad.pop()); }
+      return quad;
+    };
+    if (crop.quad) crop.quad = turned(crop.quad);
+    if (crop.found) crop.found = { quad: turned(crop.found.quad), sure: crop.found.sure };
     if (crop.quadRatio && quarters % 2) crop.quadRatio = 1 / crop.quadRatio;
     setupCropRot(null);
     setCropMode(crop.mode);
@@ -2001,7 +2018,8 @@
   };
   cc.addEventListener('pointerup', endCropDrag);
   cc.addEventListener('pointercancel', endCropDrag);
-  function openCrop(img, rotation, frac, quad, quadRatio) {
+  // isNew: a photo just added, which comes up straightened when the painting in it is clear
+  function openCrop(img, rotation, frac, quad, quadRatio, isNew) {
     return new Promise((resolve) => {
       crop.img = img;
       crop.rot = rotation || 0;
@@ -2011,6 +2029,9 @@
       crop.quadRatio = quadRatio || null;
       crop.moved = false;
       crop.drag = null;
+      crop.found = undefined;
+      crop.auto = false;
+      if (isNew && foundPainting() && crop.found.sure) { crop.quad = crop.found.quad; crop.auto = true; }
       setCropMode('crop');
       setupCropRot(frac);
       buildRatioChips();
@@ -2026,7 +2047,7 @@
   }
   $('rotLeft').addEventListener('click', () => turnPhoto(3));
   $('rotRight').addEventListener('click', () => turnPhoto(1));
-  $('cropReset').addEventListener('click', () => { crop.ratio = 0; crop.quad = crop.quadRatio = null; crop.moved = false; buildRatioChips(); setupCropRot(null); setCropMode(crop.mode); layoutCrop(); });
+  $('cropReset').addEventListener('click', () => { crop.ratio = 0; crop.quad = crop.quadRatio = null; crop.moved = crop.auto = false; buildRatioChips(); setupCropRot(null); setCropMode(crop.mode); layoutCrop(); });
   $('cropCancel').addEventListener('click', () => closeCrop(null));
   $('cropApply').addEventListener('click', () => {
     if (crop.moved) { setupCropRot(null); crop.moved = false; } // straightened and not cropped since

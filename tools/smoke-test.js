@@ -21,6 +21,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.goto('file://' + file); await sleep(1200);
     await p.screenshot({ path: `${out}/${tag}-1-start.png` });
     const check = async (what, fn) => { if (!(await p.evaluate(fn))) errs.push(`${tag} check failed: ${what}`); };
+    await check('the only example artwork is the WallMuse logo', () => { const n = [...document.querySelectorAll('.art-card')].map((c) => c.textContent); return n.length === 1 && /^Logo/.test(n[0]); });
+    // a second artwork, for the swapping check
+    await p.evaluate(() => new Promise((res, rej) => {
+      const open = indexedDB.open('wallmuse', 2);
+      open.onerror = () => rej(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction('artworks', 'readwrite'), s = tx.objectStore('artworks');
+        s.get('a-logo').onsuccess = (e) => s.put(Object.assign(e.target.result, { id: 'a-second', name: 'Second', created: 1 }));
+        tx.oncomplete = () => { open.result.close(); res(); };
+        tx.onerror = () => rej(tx.error);
+      };
+    }));
+    await p.reload(); await sleep(1200);
     await check('card captions clear the tab bar', () => {
       const bar = document.getElementById('sheetBody').getBoundingClientRect().bottom;
       return [...document.querySelectorAll('.art-card .size')].every((n) => n.getBoundingClientRect().bottom <= bar);

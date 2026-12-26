@@ -70,6 +70,62 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.mouse.click(box.x + box.width / 2, box.y + box.height * artY); await sleep(900);
     await check('controls are in view after selecting on the wall', controlsInView);
     await p.screenshot({ path: `${out}/${tag}-5-reselected.png` });
+    // the iPhone sheet starts short, swipes up to open and down to close; the iPad side panel stays as it is
+    const sheetNow = () => p.evaluate(() => ({
+      open: document.getElementById('sheet').classList.contains('open'),
+      body: document.getElementById('sheetBody').offsetHeight,
+      top: document.getElementById('sheetBody').scrollTop,
+      wall: document.getElementById('stageCol').offsetHeight / innerHeight,
+      sharp: document.getElementById('canvas').width >= document.getElementById('canvas').clientWidth * devicePixelRatio * 0.98,
+    }));
+    const cdp = await p.createCDPSession();
+    const swipe = async (sel, dx, dy, dyAtEnd = dy) => {
+      const r = await p.evaluate((s) => { const q = document.querySelector(s).getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2]; }, sel);
+      const send = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+      await send('touchStart', ...r);
+      for (let i = 1; i <= 8; i++) { await send('touchMove', r[0] + dx * i / 8, r[1] + dy * i / 8); await sleep(16); }
+      if (dyAtEnd !== dy) { await send('touchMove', r[0] + dx, r[1] + dyAtEnd); await sleep(150); }
+      await send('touchEnd'); await sleep(600);
+    };
+    const expect = (what, ok, got) => { if (!ok) errs.push(`${tag} check failed: ${what} (${JSON.stringify(got)})`); };
+    if (tag === 'ipad') {
+      const before = await sheetNow();
+      await p.click('#grabber').catch(() => {}); await sleep(300);
+      const after = await sheetNow();
+      expect('the iPad panel does not change size', !after.open && after.body === before.body, [before, after]);
+    } else {
+      let s = await sheetNow();
+      const short = s.body;
+      expect('the sheet starts short and the wall gets the space', !s.open && s.wall > 0.42, s);
+      await swipe('#selTitle', 0, -160); s = await sheetNow();
+      expect('swiping up on the controls opens the sheet', s.open && s.body > short + 60 && s.sharp, s);
+      await check('every control of the piece can be reached', () => {
+        const b = document.getElementById('sheetBody'); b.scrollTop = b.scrollHeight;
+        return document.getElementById('btnRemove').getBoundingClientRect().bottom <= b.getBoundingClientRect().bottom;
+      });
+      await p.screenshot({ path: `${out}/${tag}-5-sheet-open.png` });
+      await swipe('#selTitle', 0, 60); s = await sheetNow();
+      expect('swiping down inside scrolled controls scrolls them', s.open, s);
+      await p.evaluate(() => { document.getElementById('sheetBody').scrollTop = 0; });
+      await swipe('#artLibrary', 0, 150); s = await sheetNow();
+      expect('swiping down from the top closes the sheet', !s.open && s.body === short && s.sharp, s);
+      await check('controls are in view after closing the sheet', controlsInView);
+      await swipe('#selTitle', 0, 60); s = await sheetNow();
+      expect('swiping down on the short sheet goes back to the library', !s.open && s.top === 0, s);
+      await swipe('#grabber', 0, -150, -10); s = await sheetNow();
+      expect('a swipe that is taken back leaves the sheet short', !s.open && s.body === short, s);
+      await p.click('#grabber'); await sleep(500); s = await sheetNow();
+      expect('tapping the bar opens the sheet', s.open, s);
+      await p.click('[data-tab=frames]'); await sleep(400); s = await sheetNow();
+      expect('another tab starts short', !s.open && s.body === short, s);
+      await swipe('#frameList', -120, 0);
+      expect('a sideways swipe scrolls the row and leaves the sheet short', !(await sheetNow()).open && await p.evaluate(() => document.getElementById('frameList').scrollLeft > 20), await sheetNow());
+      await swipe('#frameList', 0, -160);
+      await p.screenshot({ path: `${out}/${tag}-5-frames-open.png` });
+      expect('swiping up on a row of cards opens the sheet', (await sheetNow()).open, await sheetNow());
+      await p.click('[data-tab=artwork]'); await sleep(900);
+      await check('controls are in view after leaving an open tab', controlsInView);
+    }
     // sizes are typed and shown in inches, and only inches
     const typed = await p.evaluate(() => {
       const w = document.getElementById('wInput'); w.value = 8.25; w.dispatchEvent(new Event('input')); w.dispatchEvent(new Event('change'));
@@ -84,9 +140,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.screenshot({ path: `${out}/${tag}-5-frame-inches.png` });
     await p.click('[data-tab=layouts]');
     await check('the space between pieces is in inches', () => document.getElementById('gapVal').textContent === '3 in');
-    const pictureBefore = await p.evaluate(() => document.getElementById('stage').offsetHeight);
     await p.click('[data-tab=interiors]'); await sleep(250);
-    if (tag !== 'ipad' && !(await p.evaluate((h) => document.getElementById('stage').offsetHeight >= h * 1.15, pictureBefore))) errs.push(`${tag} check failed: the room picture gets bigger in Interiors`);
     await check('a whole row of rooms is in view', () => {
       const r = document.querySelector('.int-card.tall').getBoundingClientRect(), v = document.getElementById('sheetBody').getBoundingClientRect();
       return r.top >= v.top && r.bottom <= v.bottom;

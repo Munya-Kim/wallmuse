@@ -14,7 +14,7 @@ When an item ships, tick it and add the date. Batsi can reorder, add or delete l
 - [x] (2026-12-25) Hints and messages show above the sheet instead of over the wall, and hide when a dialog opens (UX-REVIEW.md item 5)
 - [x] (2026-12-26) Bigger room picture on iPhone while choosing an interior (Interiors tab)
 - [x] (2026-12-26) Save a painting by itself on a plain white background
-- [ ] Bigger wall on iPhone: bottom panel starts short (tabs plus one row) and swipes up to expand, down to collapse (UX-REVIEW.md item 9, approved by Batsi 2026-12-21)
+- [x] (2026-12-26) Bigger wall on iPhone: bottom panel starts short (tabs plus one row) and swipes up to expand, down to collapse (UX-REVIEW.md item 9, approved by Batsi 2026-12-21)
 - [ ] Undo and redo (buttons in the top bar plus Ctrl+Z / Ctrl+Shift+Z) for moves, resizes, frames, layouts and room changes
 - [ ] Snap and alignment guides while dragging (wall centre, centre lines of other pieces, equal spacing, level tops)
 - [ ] Hanging-height helper: show the height of the artwork centre from the floor (gallery standard 57 in) with a "Set to eye level" button

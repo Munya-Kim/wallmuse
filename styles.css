@@ -64,7 +64,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
   background: var(--sheet); border-radius: 22px 22px 0 0; display: flex; flex-direction: column;
   height: 44vh; min-height: 300px; max-height: 470px;
 }
-.grabber { width: 40px; height: 5px; border-radius: 3px; background: #4a4c53; margin: 8px auto 2px; flex: none; }
+.grabber { position: relative; width: 100%; height: 15px; padding: 0; border: 0; background: none; flex: none; }
+.grabber::before { content: ""; position: absolute; left: 50%; top: 8px; width: 40px; height: 5px; margin-left: -20px; border-radius: 3px; background: #4a4c53; }
 .sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 0 20px; }
 .tab-panel { padding: 0 18px; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; margin: 6px 0 12px; }
@@ -93,8 +94,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .dots { border: 0; background: none; color: var(--text); cursor: pointer; padding: 0 4px; font-size: 18px; line-height: 1; }
 .add-card .thumb { border: 1.5px dashed #4a4c53; background: transparent; color: var(--muted); font-size: 34px; }
 
-/* short phones: smaller cards so names and sizes clear the tab bar */
-@media (max-height: 740px) and (max-width: 899px) {
+/* phones: smaller cards so names and sizes clear the tab bar */
+@media (max-width: 599px), (max-height: 740px) and (max-width: 899px) {
   .art-card, .art-card .thumb { width: 96px; }
   .art-card .thumb { height: 96px; }
   .art-card .name { max-width: 72px; }
@@ -299,7 +300,7 @@ button:active:not(:disabled), .fab:active, .link-btn:active { opacity: .6; trans
    The sheet is just tall enough for the filters and one row of rooms. Options scrolls to Views, Colors and Scale. */
 @media (max-width: 899px) {
   .sheet:has([data-panel=interiors]:not([hidden])) { height: auto; min-height: 0; max-height: none; }
-  .sheet:has([data-panel=interiors]:not([hidden])) .sheet-body { flex: none; height: 194px; }
+  .sheet:has([data-panel=interiors]:not([hidden])) .sheet-body { flex: none; height: var(--body-h, 194px); }
   .app:has([data-panel=interiors]:not([hidden])) .stage-col { padding: 4px 6px 8px; }
   .filter-line { display: flex; align-items: flex-start; gap: 12px; }
   .options-btn {
@@ -308,6 +309,21 @@ button:active:not(:disabled), .fab:active, .link-btn:active { opacity: .6; trans
   }
   .options-btn svg { width: 17px; height: 17px; }
 }
+/* ---------- iPhone: the sheet starts short on every tab and swipes up ----------
+   Short is one row of cards. app.js sets --body-h while the sheet is dragged or open. */
+@media (max-width: 599px) {
+  .sheet { position: relative; height: auto; min-height: 0; max-height: none; }
+  .sheet-body { flex: none; height: var(--body-h, 194px); transition: height .25s ease-out; }
+  .sheet.dragging .sheet-body { transition: none; }
+  .stage-col { padding: 4px 6px 8px; }
+  .panel-head { margin: 2px 0 8px; }
+  .grabber { cursor: pointer; z-index: 1; }
+  .grabber::after { content: ""; position: absolute; inset: -12px 25% -8px; } /* a finger-sized target around the small bar */
+  /* while short, an up or down swipe moves the sheet; rows still scroll sideways */
+  .sheet:not(.open) .sheet-body, .sheet:not(.open) .sheet-body :not(input) { touch-action: pan-x; }
+  .grabber, .tabbar { touch-action: none; }
+}
+@media (prefers-reduced-motion: reduce) { .sheet-body { transition: none !important; } }
 /* on short screens the top buttons float over the wall instead of taking a row of their own */
 @media (max-width: 899px) and (max-height: 740px) {
   .app:has([data-panel=interiors]:not([hidden])) .topbar { position: absolute; left: 0; right: 0; top: 0; z-index: 5; pointer-events: none; }

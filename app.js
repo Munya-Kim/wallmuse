@@ -93,6 +93,8 @@
   let dirty = false;
   let renderScale = 1;
   let viewKey = 'wide';
+  const phone = window.matchMedia('(max-width: 599px)'); // same width as the iPhone rules in styles.css
+  let sheetOpen = false, sheetMoving = false, sheetTimer = 0, swipe = null;
 
   /* ---------------- helpers ---------------- */
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -845,13 +847,15 @@
     const cw = col.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     const ch = col.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
     if (cw <= 0 || ch <= 0) return;
+    const before = viewKey;
     viewKey = wantedView();
     const v = VIEWS[viewKey];
     const ar = v.w / v.h;
     const w = Math.min(cw, ch * ar);
     $('stage').style.width = Math.floor(w) + 'px';
     $('stage').style.height = Math.floor(w / ar) + 'px';
-    requestRender();
+    // while the sheet moves the finished picture is only stretched, which keeps the swipe smooth
+    if (!sheetMoving || viewKey !== before) requestRender();
   }
   window.addEventListener('resize', () => { fitStage(); if (!$('cropModal').hidden) layoutCrop(); });
   if (window.ResizeObserver) new ResizeObserver(fitStage).observe($('stageCol'));
@@ -1008,11 +1012,15 @@
   /* ---------------- tabs ---------------- */
   function setTab(t) {
     if (t === state.tab) scrollSheet(0, true);
-    else { shownSel = null; $('sheetBody').scrollTop = 0; }
+    else { shownSel = null; $('sheetBody').scrollTop = 0; setSheetOpen(false, true); }
     state.tab = t;
     document.querySelectorAll('#tabbar [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
     document.querySelectorAll('.tab-panel').forEach((p) => { p.hidden = p.dataset.panel !== t; });
     renderTab();
+    if ((t === 'frames' || t === 'layouts') && phone.matches && !localStorage.getItem('wm_swipe_tip')) {
+      localStorage.setItem('wm_swipe_tip', '1');
+      toast('Swipe this panel up for more options.', 4000);
+    }
   }
   document.querySelectorAll('#tabbar [data-tab]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
   function renderTab() {
@@ -1041,6 +1049,93 @@
     const gap = 10;
     if (panel.top > view.top + gap && panel.bottom > view.bottom) scrollSheet(body.scrollTop + panel.top - view.top - gap, smooth);
   }
+
+  /* ---------------- iPhone: swipe the sheet up and down ---------------- */
+  const SHEET_SHORT = 194; // one row of cards; the same number is in styles.css
+  // the sheet takes at most 60% of the screen, and no more than its content needs
+  function sheetOpenHeight() {
+    const body = $('sheetBody'), cs = getComputedStyle(body);
+    const rest = $('sheet').offsetHeight - body.offsetHeight;
+    const content = document.querySelector('.tab-panel:not([hidden])').offsetHeight + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+    return Math.max(SHEET_SHORT, Math.min(content, Math.round(document.querySelector('.app').clientHeight * 0.6) - rest));
+  }
+  function setSheetHeight(h) {
+    if (h === null) $('sheet').style.removeProperty('--body-h');
+    else $('sheet').style.setProperty('--body-h', h + 'px');
+  }
+  function setSheetOpen(open, instant) {
+    const sheet = $('sheet'), was = sheetOpen;
+    sheetOpen = open && phone.matches;
+    sheet.classList.toggle('open', sheetOpen);
+    sheet.classList.toggle('dragging', !!instant);
+    $('grabber').setAttribute('aria-expanded', String(sheetOpen));
+    $('grabber').setAttribute('aria-label', sheetOpen ? 'Show fewer controls' : 'Show more controls');
+    setSheetHeight(sheetOpen ? sheetOpenHeight() : null);
+    clearTimeout(sheetTimer);
+    const settle = () => {
+      sheetMoving = false;
+      sheet.classList.remove('dragging');
+      fitStage();
+      if (was && !sheetOpen && !instant) { // back to the row of cards, or to the selected piece's controls
+        shownSel = null;
+        scrollSheet(0, false);
+        if (state.tab === 'artwork') followSelection();
+      }
+    };
+    if (instant) { void sheet.offsetHeight; settle(); return; }
+    sheetMoving = true;
+    sheetTimer = setTimeout(settle, 280);
+  }
+  $('grabber').addEventListener('click', () => { if (phone.matches) setSheetOpen(!sheetOpen); });
+  phone.addEventListener('change', () => setSheetOpen(false, true));
+  window.addEventListener('resize', () => { if (sheetOpen && !swipe) setSheetHeight(sheetOpenHeight()); });
+  // selecting a piece or another kind of frame changes how much there is to show
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(() => { if (sheetOpen && !swipe) setSheetHeight(sheetOpenHeight()); });
+    document.querySelectorAll('.tab-panel').forEach((p) => ro.observe(p));
+  }
+  $('sheet').addEventListener('touchstart', (e) => {
+    if (swipe && swipe.on) { endSwipe(); return; } // a second finger ends the swipe
+    swipe = null;
+    if (!phone.matches || e.touches.length !== 1 || e.target.closest('input')) return;
+    const t = e.touches[0], body = $('sheetBody');
+    // inside an open sheet a swipe scrolls the controls, unless they are already at the top
+    const inside = body.contains(e.target);
+    swipe = { x: t.clientX, y: t.clientY, h: body.offsetHeight, inside, atTop: body.scrollTop <= 0, on: false, lastY: t.clientY, lastT: e.timeStamp, speed: 0 };
+  }, { passive: true });
+  $('sheet').addEventListener('touchmove', (e) => {
+    if (!swipe) return;
+    const t = e.touches[0], dx = t.clientX - swipe.x, dy = t.clientY - swipe.y;
+    if (!swipe.on) {
+      if (Math.hypot(dx, dy) < 4) return;
+      const vertical = Math.abs(dy) > Math.abs(dx);
+      const scrolls = swipe.inside && sheetOpen && !(swipe.atTop && dy > 0);
+      if (!vertical || scrolls || !e.cancelable) { swipe = null; return; }
+      swipe.on = true;
+      swipe.max = sheetOpenHeight();
+      clearTimeout(sheetTimer);
+      sheetMoving = true;
+      $('sheet').classList.add('dragging');
+    }
+    e.preventDefault();
+    const dt = e.timeStamp - swipe.lastT;
+    if (dt > 0) { swipe.speed = (t.clientY - swipe.lastY) / dt; swipe.lastY = t.clientY; swipe.lastT = e.timeStamp; }
+    setSheetHeight(clamp(swipe.h - dy, SHEET_SHORT, swipe.max));
+  }, { passive: false });
+  function endSwipe(e) {
+    const s = swipe;
+    swipe = null;
+    if (!s || !s.on) return;
+    const h = $('sheetBody').offsetHeight;
+    // a finger that rested before letting go is not a flick
+    const speed = e && e.timeStamp - s.lastT > 80 ? 0 : s.speed;
+    const open = Math.abs(speed) > 0.3 ? speed < 0 : h > (SHEET_SHORT + s.max) / 2;
+    if (!sheetOpen && !open && s.lastY > s.y) scrollSheet(0, true); // a swipe down on the short sheet goes back to its first row
+    $('sheet').classList.remove('dragging');
+    setSheetOpen(open);
+  }
+  $('sheet').addEventListener('touchend', endSwipe);
+  $('sheet').addEventListener('touchcancel', endSwipe);
 
   /* ---------------- artwork tab ---------------- */
   function renderLibrary() {

@@ -112,7 +112,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       if (!(await p.evaluate((id) => !!window.WM_SCENES.find((r) => r.id === id).light, photoRooms[i]))) errs.push(`${tag} check failed: ${photoRooms[i]} has its light map`);
       if (tag === 'iphone') await p.screenshot({ path: `${out}/${tag}-6-${photoRooms[i]}.png` });
     }
-    // paint every wall forest green: the wall must turn green while the picture's bottom edge (floor or furniture) stays as it was
+    // paint every wall forest green, then clay: the wall must take each colour while the picture's bottom edge (floor or furniture) stays as it was
     for (let i = 0; i < photoRooms.length; i++) {
       const res = await p.evaluate(async (id) => {
         const sc = window.WM_SCENES.find((r) => r.id === id);
@@ -128,8 +128,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
           };
           return { wall: mean((sc.artX || 800) / 2 - 10, sc.artY / 2 - 10, 20, 20), floor: mean(210, 485, 150, 15) };
         };
-        const a = shot(null), b = shot('#3a5a4d');
-        return b.wall[1] > b.wall[0] * 1.2 && b.wall[1] < a.wall[1] && a.floor.every((v, k) => Math.abs(v - b.floor[k]) < 4);
+        // two paints are compared with each other, so it doesn't matter what colour a room starts with
+        const a = shot(null), green = shot('#3a5a4d'), clay = shot('#b5664a');
+        const same = [green, clay].every((b) => a.floor.every((v, k) => Math.abs(v - b.floor[k]) < 4));
+        const ok = green.wall[1] > green.wall[0] && clay.wall[0] > clay.wall[1] * 1.3 && clay.wall[0] > green.wall[0] * 1.5 && same;
+        return ok || JSON.stringify([a, green, clay]);
       }, photoRooms[i]).catch((e) => e.message);
       if (res !== true) errs.push(`${tag} check failed: ${photoRooms[i]} wall can be repainted (${res})`);
     }

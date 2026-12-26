@@ -1,4 +1,4 @@
-import math, random
+import bpy, math, random
 from mathutils import Vector
 from lib import *
 from scans import scan, place, pad
@@ -201,7 +201,7 @@ def slim_sofa(W, x, mat, legs, D=.86, seed=0, seat=.42, backs=2):
     return y
 
 def basket(loc, r, h):
-    m = scan('bask', 'hessian_230', .16, '#a1835a', rough=.95, bump=1, depth=.006, contrast=.8); pr = [(0, 0)]
+    m = scan('bask', 'hessian_230', .16, '#c6aa82', rough=.95, bump=1, depth=.006, contrast=.8); pr = [(0, 0)]
     for i in range(121):
         t = i/120; pr.append((r*(.82+.2*math.sin(math.pi*min(1, t*.9+.08)))+.006*abs(math.sin(t*math.pi*h/.026)), t*h))
     pr += [(r*.84, h), (r*.8, h*.8), (0, h*.8)]
@@ -290,3 +290,6 @@ def twin_lamps():
     return dict(aspect=.8, straight=dict(cx=0, z0=-.5, width=2.8, dist=4.6, eye=1.15), angled=dict(loc=(-1.9, -3.9, 1.2), target=(.02, -.3), lens=48, shift_y=.03), exposure=.6)
 
 ROOMS = {f.__name__.replace('_', '-'): f for f in (linen_sofa, stone_console, calm_bedroom, reading_corner, scanned_sofa, arc_lamp_sofa, brown_lounge, twin_lamps)}
+
+import catalog
+ROOMS.update(catalog.ROOMS)

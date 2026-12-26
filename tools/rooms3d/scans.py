@@ -13,8 +13,10 @@ def scan(name, id, size, tint=None, axis='Z', rough=None, bump=.4, depth=.002, c
             q = t.n('ShaderNodeMath', operation='MULTIPLY'); q.inputs[1].default_value = k; t.l(g.outputs['Random Per Island'], q.inputs[0]); t.l(q.outputs[0], cx.inputs[i])
         off = cx.outputs[0]
     v = t.coord((1/size,)*3, offset=off)
-    if axis == 'X':
-        m = t.n('ShaderNodeMapping'); m.inputs['Rotation'].default_value = (0, 0, math.pi/2); t.l(v, m.inputs[0]); v = m.outputs[0]
+    if axis == 'X':   # box projection already runs the grain along x on tops and floors; only faces that look into the room need turning
+        m = t.n('ShaderNodeMapping'); m.inputs['Rotation'].default_value = (0, math.pi/2, 0); t.l(v, m.inputs[0]); c = t.n('ShaderNodeTexCoord'); sp = t.n('ShaderNodeSeparateXYZ'); t.l(c.outputs['Normal'], sp.inputs[0])
+        a = t.n('ShaderNodeMath', operation='ABSOLUTE'); t.l(sp.outputs[1], a.inputs[0]); q = t.n('ShaderNodeMath', operation='GREATER_THAN'); q.inputs[1].default_value = .7; t.l(a.outputs[0], q.inputs[0])
+        x = t.n('ShaderNodeMix', data_type='VECTOR'); t.l(q.outputs[0], x.inputs[0]); t.l(v, x.inputs[4]); t.l(m.outputs[0], x.inputs[5]); v = x.outputs[1]
     def tex(f, data):
         im = bpy.data.images.load(f'{ASSETS}/{id}/{f}.jpg', check_existing=True)
         if data: im.colorspace_settings.name = 'Non-Color'

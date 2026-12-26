@@ -22,7 +22,7 @@ The daily run ships these one at a time from IMPROVEMENTS.md. Items marked **Ask
 8. Sheet scroll bounces the whole app on iOS. Fix: `overscroll-behavior: contain` on the sheet.
 
 ### P2: layout (Ask Batsi)
-9. **Bigger wall on iPhone.** (Approved by Batsi 2026-12-21, queued.) The wall uses about 27% of an iPhone 13 screen, with empty black bands above and below. Proposal: sheet starts short (tabs plus one row) and swipes up for more (merges the existing "swipeable bottom sheet" backlog item).
+9. **Bigger wall on iPhone.** (Approved by Batsi 2026-12-21, built 2026-12-26.) The wall uses about 27% of an iPhone 13 screen, with empty black bands above and below. Proposal: sheet starts short (tabs plus one row) and swipes up for more (merges the existing "swipeable bottom sheet" backlog item).
 10. **iPad portrait wastes space.** Wide black bands above and below the wall, sheet takes half the screen. Proposal: on iPad portrait, sheet capped at about a third of the height, wall fills the rest.
 
 ### P3: identity and delight (Ask Batsi, mockups first)

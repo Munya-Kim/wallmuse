@@ -10,6 +10,7 @@ See your artwork hanging on a wall at real size before you sell, print or frame 
 Your artworks, room photos and projects are stored on that device only.
 
 ## How to use it
+- **Bottom panel (iPhone)**: it starts short so the wall gets the space. Swipe it up, or tap the small bar at its top, for all the controls. Swipe down to make it short again. Changing tabs also makes it short.
 - **+ button**: add a photo of your artwork, crop it, then type its real size.
 - **Artwork**: your library of artworks with their sizes. Tap a + spot on the wall, then tap an artwork to hang it there. Tap ⋮ to rename, resize, crop or delete. Select a piece on the wall and its size, tilt and other controls come into view; tap the Artwork tab again to go back to the library.
 - **Room light**: in the built-in rooms your art takes on the light of the wall behind it (sun patches, dim corners, warm lamps), and its shadow falls the same way as the room's own shadows. Turn it off for a piece with the Room light switch to see its exact colours.

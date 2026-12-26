@@ -1608,7 +1608,7 @@
   /* ---------------- frames tab ---------------- */
   function exampleArt() {
     const c = logoCanvas(200);
-    return { art: c, thumb: c, widthCm: 40, edge: '#0d0d0d' };
+    return { art: c, thumb: c, widthCm: 40, edge: '#ff6a13' };
   }
   let sampleArt = null;
   function frameTile(f, p) {
@@ -2416,16 +2416,10 @@
     const c = document.createElement('canvas');
     c.width = c.height = size;
     const g = c.getContext('2d');
-    const black = '#0d0d0d', orange = '#ff6a13';
     g.scale(size / 100, size / 100);
-    g.fillStyle = black; g.fillRect(0, 0, 100, 100);
-    g.strokeStyle = orange; g.lineWidth = 3.6;
-    g.stroke(new Path2D('M27 41L50 20L73 41')); // the wire
-    g.fillStyle = orange;
-    g.beginPath(); g.arc(50, 19, 5, 0, Math.PI * 2); g.fill(); // the nail
-    g.fillRect(18, 39, 64, 48);
-    g.fillStyle = black;
-    g.fill(new Path2D('M26 48H35.5L41 65L47 48H53L59 65L64.5 48H74L63.5 78H55.5L50 62.5L44.5 78H36.5Z')); // the W
+    g.fillStyle = '#ff6a13'; g.fillRect(0, 0, 100, 100);
+    g.fillStyle = '#ffffff'; // the W, as one brush stroke
+    g.fill(new Path2D('M13 33C16 27 24 25 27 30C29 41 32 53 36 62C40 52 44 41 49 32C52 28 58 29 59 34C60 44 62 54 65 62C70 50 74 37 81 25C84 21 90 23 88 28C82 44 76 61 69 76C66 82 60 82 57 76C54 69 52 61 51 53C47 61 44 69 40 76C37 81 31 81 28 76C21 63 16 48 13 33Z'));
     return c;
   }
   const logoRecord = () => ({ id: LOGO_ID, name: 'Logo', src: logoCanvas(1200).toDataURL('image/png'), widthCm: fromIn(16), created: Date.now() });

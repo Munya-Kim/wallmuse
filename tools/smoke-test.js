@@ -84,7 +84,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.screenshot({ path: `${out}/${tag}-5-frame-inches.png` });
     await p.click('[data-tab=layouts]');
     await check('the space between pieces is in inches', () => document.getElementById('gapVal').textContent === '3 in');
+    const pictureBefore = await p.evaluate(() => document.getElementById('stage').offsetHeight);
     await p.click('[data-tab=interiors]'); await sleep(250);
+    if (tag !== 'ipad' && !(await p.evaluate((h) => document.getElementById('stage').offsetHeight >= h * 1.15, pictureBefore))) errs.push(`${tag} check failed: the room picture gets bigger in Interiors`);
+    await check('a whole row of rooms is in view', () => {
+      const r = document.querySelector('.int-card.tall').getBoundingClientRect(), v = document.getElementById('sheetBody').getBoundingClientRect();
+      return r.top >= v.top && r.bottom <= v.bottom;
+    });
+    if (tag !== 'ipad') {
+      await p.click('#btnRoomOptions'); await sleep(700);
+      await check('Options brings up Views, Colors and Scale', () => document.getElementById('interiorSubtabs').getBoundingClientRect().bottom <= document.getElementById('sheetBody').getBoundingClientRect().bottom);
+    }
     await p.click('[data-sub=scale]');
     await check('only photo rooms are offered', () => document.querySelectorAll('.int-card:not(.add)').length === window.WM_PHOTO_ROOMS.length && [...document.querySelectorAll('.int-card:not(.add)')].every((c) => c.querySelector('.dims')));
     const photoRooms = await p.evaluate(() => window.WM_PHOTO_ROOMS.map((r) => r.id));

@@ -112,6 +112,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
   border: 0; background: none; font-size: 16px; color: var(--muted); cursor: pointer; padding: 0; white-space: nowrap;
 }
 .filter-row button.on { color: var(--text); font-weight: 600; }
+.filter-line .filter-row { flex: 1; min-width: 0; }
+.options-btn { display: none; }
 .subtabs { display: flex; gap: 28px; border-bottom: 1px solid var(--line); margin: 16px -18px 14px; padding: 0 18px; }
 .subtabs button { border: 0; background: none; padding: 8px 0 10px; font-size: 16px; color: var(--muted); cursor: pointer; position: relative; }
 .subtabs button.on { color: var(--text); }
@@ -291,4 +293,26 @@ button:active:not(:disabled), .fab:active, .link-btn:active { opacity: .6; trans
   .sheet { width: 410px; height: auto; max-height: none; border-radius: 22px 0 0 0; }
   .grabber { visibility: hidden; }
   .toast:not(.over-dialog) { bottom: calc(18px + env(safe-area-inset-bottom)); }
+}
+
+/* ---------- phones, Interiors tab: the room picture gets the space ----------
+   The sheet is just tall enough for the filters and one row of rooms. Options scrolls to Views, Colors and Scale. */
+@media (max-width: 899px) {
+  .sheet:has([data-panel=interiors]:not([hidden])) { height: auto; min-height: 0; max-height: none; }
+  .sheet:has([data-panel=interiors]:not([hidden])) .sheet-body { flex: none; height: 194px; }
+  .app:has([data-panel=interiors]:not([hidden])) .stage-col { padding: 4px 6px 8px; }
+  .filter-line { display: flex; align-items: flex-start; gap: 12px; }
+  .options-btn {
+    display: inline-flex; align-items: center; gap: 5px; flex: none; margin-top: -1px; height: 32px; padding: 0 12px;
+    border: 0; border-radius: 16px; background: var(--card); font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .options-btn svg { width: 17px; height: 17px; }
+}
+/* on short screens the top buttons float over the wall instead of taking a row of their own */
+@media (max-width: 899px) and (max-height: 740px) {
+  .app:has([data-panel=interiors]:not([hidden])) .topbar { position: absolute; left: 0; right: 0; top: 0; z-index: 5; pointer-events: none; }
+  .app:has([data-panel=interiors]:not([hidden])) .topbar .brand { visibility: hidden; }
+  .app:has([data-panel=interiors]:not([hidden])) .topbar button { pointer-events: auto; }
+  .app:has([data-panel=interiors]:not([hidden])) .stage-col { padding-top: calc(4px + env(safe-area-inset-top)); }
+  .app:has([data-panel=interiors]:not([hidden])) .camera-bar { top: 56px; }
 }

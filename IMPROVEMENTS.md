@@ -12,6 +12,7 @@ When an item ships, tick it and add the date. Batsi can reorder, add or delete l
 - [x] (2026-12-26) New artwork photos are straightened automatically: the app finds the painting's edges
 - [x] (2026-12-25) Inches everywhere: no centimetres in the app
 - [x] (2026-12-25) Hints and messages show above the sheet instead of over the wall, and hide when a dialog opens (UX-REVIEW.md item 5)
+- [x] (2026-12-26) Bigger room picture on iPhone while choosing an interior (Interiors tab)
 - [ ] Bigger wall on iPhone: bottom panel starts short (tabs plus one row) and swipes up to expand, down to collapse (UX-REVIEW.md item 9, approved by Batsi 2026-12-21)
 - [ ] Undo and redo (buttons in the top bar plus Ctrl+Z / Ctrl+Shift+Z) for moves, resizes, frames, layouts and room changes
 - [ ] Snap and alignment guides while dragging (wall centre, centre lines of other pieces, equal spacing, level tops)

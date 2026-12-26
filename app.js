@@ -1606,14 +1606,9 @@
   });
 
   /* ---------------- frames tab ---------------- */
-  function sampleArtCanvas() {
-    const c = document.createElement('canvas');
-    c.width = 200; c.height = 200;
-    const g = c.getContext('2d');
-    const gr = g.createLinearGradient(0, 0, 200, 200);
-    gr.addColorStop(0, '#9fc6e8'); gr.addColorStop(1, '#3d6fa8');
-    g.fillStyle = gr; g.fillRect(0, 0, 200, 200);
-    return { art: c, thumb: c, widthCm: 40, edge: '#6f9ccc' };
+  function exampleArt() {
+    const c = logoCanvas(200);
+    return { art: c, thumb: c, widthCm: 40, edge: '#0d0d0d' };
   }
   let sampleArt = null;
   function frameTile(f, p) {
@@ -1622,7 +1617,7 @@
     const g = c.getContext('2d');
     g.fillStyle = '#2a2c32';
     g.fillRect(0, 0, 236, 236);
-    const a = (p && artOf(p)) || library[0] || (sampleArt = sampleArt || sampleArtCanvas());
+    const a = (p && artOf(p)) || library[0] || (sampleArt = sampleArt || exampleArt());
     const k = 7;
     const fake = makePiece({
       frame: f.id, frameCm: f.width || 0, matCm: f.mat || 0, matColor: p ? p.matColor : MAT_COLORS[0],
@@ -2199,7 +2194,7 @@
         if (data.customWallSrc) data.interior = { id: 'i' + data.id, name: 'My room', src: data.customWallSrc, created: Date.now(), wallWidthCm: data.wallWidthCm };
         data.interiorId = data.interior ? data.interior.id : null;
       }
-      for (const rec of data.artworks || []) {
+      for (const rec of swapOldSamples(data.artworks || [], data.pieces || [])) {
         if (!artById(rec.id)) {
           const a = await hydrateArt(rec);
           library.push(a);
@@ -2414,55 +2409,34 @@
     $(id).addEventListener('click', (e) => { if (e.target.id === id) { $(id).hidden = true; if (id === 'artModal') refreshAll(); } });
   });
 
-  /* ---------------- sample paintings (generated, so they're original) ---------------- */
-  function samplePainting(seedStr, pal) {
-    const rnd = seeded(seedStr);
+  /* ---------------- the WallMuse logo, shown as the example artwork until the artist adds their own ---------------- */
+  const LOGO_ID = 'a-logo';
+  const OLD_SAMPLES = ['Sample: Shapes', 'Sample: Dawn']; // the example paintings the logo took over from
+  function logoCanvas(size) {
     const c = document.createElement('canvas');
-    c.width = 1000; c.height = 1250;
+    c.width = c.height = size;
     const g = c.getContext('2d');
-    g.fillStyle = pal[0];
-    g.fillRect(0, 0, 1000, 1250);
-    g.fillStyle = pal[1];
-    g.beginPath(); g.arc(640 + rnd() * 100, 360 + rnd() * 100, 170 + rnd() * 50, 0, Math.PI * 2); g.fill();
-    for (let layer = 0; layer < 3; layer++) {
-      const base = 670 + layer * 190;
-      g.fillStyle = pal[2 + layer];
-      g.beginPath();
-      g.moveTo(0, 1250); g.lineTo(0, base);
-      for (let x = 0; x <= 1000; x += 100) g.quadraticCurveTo(x + 50, base - 70 - rnd() * 140, x + 100, base - rnd() * 50);
-      g.lineTo(1000, 1250); g.closePath(); g.fill();
-    }
-    for (let i = 0; i < 7000; i++) {
-      g.fillStyle = `rgba(${rnd() < 0.5 ? '0,0,0' : '255,255,255'},${rnd() * 0.06})`;
-      g.fillRect(rnd() * 1000, rnd() * 1250, 2, 2);
-    }
-    return c.toDataURL('image/jpeg', 0.9);
+    const black = '#0d0d0d', orange = '#ff6a13';
+    g.scale(size / 100, size / 100);
+    g.fillStyle = black; g.fillRect(0, 0, 100, 100);
+    g.strokeStyle = orange; g.lineWidth = 3.6;
+    g.stroke(new Path2D('M27 41L50 20L73 41')); // the wire
+    g.fillStyle = orange;
+    g.beginPath(); g.arc(50, 19, 5, 0, Math.PI * 2); g.fill(); // the nail
+    g.fillRect(18, 39, 64, 48);
+    g.fillStyle = black;
+    g.fill(new Path2D('M26 48H35.5L41 65L47 48H53L59 65L64.5 48H74L63.5 78H55.5L50 62.5L44.5 78H36.5Z')); // the W
+    return c;
   }
-  function sampleBlocks(seedStr, pal) {
-    const rnd = seeded(seedStr);
-    const c = document.createElement('canvas');
-    c.width = 1100; c.height = 1100;
-    const g = c.getContext('2d');
-    g.fillStyle = pal[0]; g.fillRect(0, 0, 1100, 1100);
-    for (let i = 0; i < 9; i++) {
-      g.fillStyle = pal[1 + (i % (pal.length - 1))];
-      g.globalAlpha = 0.85;
-      const x = rnd() * 800, y = rnd() * 800, w = 150 + rnd() * 400, h = 150 + rnd() * 400;
-      if (i % 3 === 0) { g.beginPath(); g.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, Math.PI * 2); g.fill(); }
-      else g.fillRect(x, y, w, h);
-    }
-    g.globalAlpha = 1;
-    g.strokeStyle = pal[pal.length - 1]; g.lineWidth = 14;
-    g.beginPath(); g.moveTo(80, 900); g.bezierCurveTo(400, 600, 700, 1050, 1020, 700); g.stroke();
-    return c.toDataURL('image/jpeg', 0.9);
-  }
-  async function seedSamples() {
-    const s1 = samplePainting('dawn', ['#f3e3c7', '#e9a23b', '#c8553d', '#2f4a40', '#7c9a86']);
-    const s2 = sampleBlocks('blocks', ['#efe7da', '#e07a5f', '#3d405b', '#81b29a', '#f2cc8f', '#1f2233']);
-    const i2 = await loadImage(s2);
-    await addArtwork(s2, i2, { name: 'Sample: Shapes', widthCm: fromIn(16) });
-    const i1 = await loadImage(s1);
-    await addArtwork(s1, i1, { name: 'Sample: Dawn', widthCm: fromIn(16) });
+  const logoRecord = () => ({ id: LOGO_ID, name: 'Logo', src: logoCanvas(1200).toDataURL('image/png'), widthCm: fromIn(16), created: Date.now() });
+  // Puts the logo in place of the old example paintings in a list of stored artworks, and on the pieces that showed them.
+  function swapOldSamples(arts, pieces) {
+    const old = arts.filter((a) => OLD_SAMPLES.includes(a.name));
+    if (!old.length) return arts;
+    const ids = old.map((a) => a.id);
+    pieces.forEach((p) => { if (ids.includes(p.artId)) p.artId = LOGO_ID; });
+    const logo = arts.find((a) => a.id === LOGO_ID) || Object.assign(logoRecord(), { created: Math.max(...old.map((a) => a.created || 0)) });
+    return arts.filter((a) => !old.includes(a) && a !== logo).concat(logo);
   }
 
   /* ---------------- refresh & start ---------------- */
@@ -2480,7 +2454,16 @@
     fitStage();
     let sess = null;
     try {
-      const [arts, ints, s] = await Promise.all([DB.all('artworks'), DB.all('interiors'), DB.get('session', 'current')]);
+      const [stored, ints, s] = await Promise.all([DB.all('artworks'), DB.all('interiors'), DB.get('session', 'current')]);
+      const arts = swapOldSamples(stored, (s && s.pieces) || []);
+      if (arts !== stored) {
+        // the logo and the wall that shows it are stored before the old paintings go, so closing the app midway loses nothing
+        try {
+          await DB.put('artworks', arts.find((a) => a.id === LOGO_ID));
+          if (s) await DB.put('session', s);
+          for (const a of stored) if (!arts.includes(a)) await DB.del('artworks', a.id);
+        } catch (e) { /* no room to store it now: the old paintings stay stored and are swapped again next time */ }
+      }
       arts.sort((a, b) => b.created - a.created);
       for (const rec of arts) { try { library.push(await hydrateArt(rec)); } catch (e) { /* skip broken image */ } }
       ints.sort((a, b) => b.created - a.created);
@@ -2490,7 +2473,9 @@
       toast('Saving is off in this browser, so work will not be kept.', 4000);
     }
     if (!library.length && !localStorage.getItem('wm_seeded')) {
-      await seedSamples();
+      const logo = await hydrateArt(logoRecord());
+      library.push(logo);
+      await DB.put('artworks', artRecord(logo)).catch(() => {});
       localStorage.setItem('wm_seeded', '1');
     }
     if (sess) applySnapshot(sess);

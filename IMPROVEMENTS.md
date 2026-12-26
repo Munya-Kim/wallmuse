@@ -9,6 +9,7 @@ When an item ships, tick it and add the date. Batsi can reorder, add or delete l
 - [x] (2026-12-24) Room light and shadow on the art in every built-in room, with a Room light switch per piece
 - [x] (2026-12-24) Wall colours for the photo rooms
 - [x] (2026-12-24) Straighten artwork photos by dragging their four corners
+- [x] (2026-12-26) New artwork photos are straightened automatically: the app finds the painting's edges
 - [x] (2026-12-25) Inches everywhere: no centimetres in the app
 - [x] (2026-12-25) Hints and messages show above the sheet instead of over the wall, and hide when a dialog opens (UX-REVIEW.md item 5)
 - [ ] Bigger wall on iPhone: bottom panel starts short (tabs plus one row) and swipes up to expand, down to collapse (UX-REVIEW.md item 9, approved by Batsi 2026-12-21)

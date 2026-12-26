@@ -245,6 +245,7 @@
     <p class="hint" id="artSizeHint"></p>
     <div class="row left">
       <button class="chip-btn" id="artCrop">Crop &amp; straighten</button>
+      <button class="chip-btn" id="artWhite">Save on white</button>
       <button class="chip-btn danger" id="artDelete">Delete artwork</button>
     </div>
     <div class="modal-actions">
@@ -268,6 +269,14 @@
     <h3 id="expTitle">Save picture</h3>
     <div class="exp-preview"><img id="expPreview" alt="Your finished picture"></div>
     <p class="hint" id="expHint" role="status"></p>
+    <div class="seg" id="expKind">
+      <button data-v="room">In the room</button>
+      <button data-v="white">White background</button>
+    </div>
+    <div id="expArtRow" hidden>
+      <div class="drawer-label">Painting</div>
+      <div class="chips" id="expArts"></div>
+    </div>
     <div id="expShapeRow">
       <div class="drawer-label">Shape</div>
       <div class="seg" id="expShape">

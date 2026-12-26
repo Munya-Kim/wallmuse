@@ -155,6 +155,25 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const ready = await p.waitForFunction(() => document.getElementById('expPreview').naturalWidth > 0 && !document.getElementById('exportGo').disabled, { timeout: 15000 }).catch(() => null);
     if (!ready) errs.push(`${tag} check failed: the finished picture shows in Save picture`);
     await p.screenshot({ path: `${out}/${tag}-7-save.png` });
+    // the painting by itself: pure white all round, and the artwork's own pixels in the middle
+    await p.click('#expKind [data-v=white]');
+    const onWhite = async (what) => {
+      const done = await p.waitForFunction(() => document.getElementById('expPreview').naturalWidth > 0 && !document.getElementById('exportGo').disabled, { timeout: 15000 }).catch(() => null);
+      const bad = done ? await p.evaluate(() => {
+        const im = document.getElementById('expPreview'), c = document.createElement('canvas');
+        const w = c.width = im.naturalWidth, h = c.height = im.naturalHeight, g = c.getContext('2d');
+        g.drawImage(im, 0, 0);
+        const m = Math.floor(Math.max(w, h) / 1.16 * 0.08) - 17; // JPG works in 16 px blocks, so the one touching the painting is not pure white
+        const isWhite = (x, y, ww, hh) => g.getImageData(x, y, ww, hh).data.every((v) => v === 255);
+        if (![[0, 0, w, m], [0, h - m, w, m], [0, 0, m, h], [w - m, 0, m, h]].every((r) => isWhite(...r))) return 'the edge is not plain white';
+        return isWhite(w / 2 - 50, h / 2 - 50, 100, 100) ? 'the painting is missing' : '';
+      }) : 'no picture';
+      if (bad) errs.push(`${tag} check failed: ${what}: ${bad}`);
+    };
+    await onWhite('a painting on the wall can be saved on white');
+    await check('no shape is asked for on white', () => document.getElementById('expShapeRow').hidden);
+    await check('the Save picture buttons are on screen', () => document.getElementById('exportCancel').getBoundingClientRect().bottom <= innerHeight);
+    await p.screenshot({ path: `${out}/${tag}-7-save-white.png` });
     await p.click('#exportCancel');
     await p.click('[data-sub=views]');
     await p.evaluate(() => document.querySelector('[data-view=angled]').click()); await sleep(300);

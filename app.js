@@ -204,6 +204,11 @@
     a._t = setTimeout(() => DB.put('artworks', artRecord(a)).catch(() => {}), 400);
   }
 
+  function persistInterior(it) {
+    clearTimeout(it._t);
+    it._t = setTimeout(() => DB.put('interiors', { id: it.id, name: it.name, src: it.src, created: it.created, wallWidthCm: it.wallWidthCm }).catch(() => {}), 500);
+  }
+
   function snapshot() {
     return {
       sceneId: state.sceneId, interiorId: state.interiorId, wallColor: state.wallColor, view: state.view,
@@ -241,12 +246,113 @@
   let sessionTimer = 0;
   function markDirty() {
     dirty = true;
+    noteChange();
     $('saveState').textContent = state.projectId ? 'Changes not saved to project yet' : '';
     clearTimeout(sessionTimer);
     sessionTimer = setTimeout(() => {
       DB.put('session', Object.assign({ id: 'current' }, snapshot())).catch(() => {});
     }, 600);
   }
+
+  /* ---------------- undo and redo ----------------
+     Every change calls markDirty. Once things are still for a moment, the wall as it was becomes one step back,
+     so a whole drag, a slider move or a typed size is a single step. Kept until the app is closed. */
+  const MAX_STEPS = 100;
+  let past = [], future = [], present = null; // each step is the JSON of historyState()
+  let stepTimer = 0;
+  const touching = new Set(); // fingers (or the mouse button) that are down anywhere in the app
+  function historyState() {
+    const s = snapshot();
+    delete s.projectId; // saving or renaming a project is not something to undo
+    delete s.projectName;
+    if (state.camera) s.wallWidthCm = camPrevWidth; // the camera view has a scale of its own
+    s.arts = {}; // an artwork's size and crop belong to the artwork, not to its place on the wall
+    library.forEach((a) => { s.arts[a.id] = { widthCm: a.widthCm, rotation: a.rotation, crop: a.crop, quad: a.quad || null, quadRatio: a.quadRatio || null }; });
+    return JSON.stringify(s);
+  }
+  function noteChange() {
+    if (present === null) return;
+    clearTimeout(stepTimer);
+    stepTimer = setTimeout(() => {
+      const typing = document.activeElement && document.activeElement.type === 'number';
+      if (touching.size || typing) noteChange(); else commitStep();
+    }, 500);
+    updateUndoButtons();
+  }
+  function commitStep() {
+    clearTimeout(stepTimer);
+    stepTimer = 0;
+    if (present === null) return;
+    const s = historyState();
+    if (s !== present) {
+      past.push(present);
+      if (past.length > MAX_STEPS) past.shift();
+      future = [];
+      present = s;
+    }
+    updateUndoButtons();
+  }
+  function resetHistory() {
+    clearTimeout(stepTimer);
+    stepTimer = 0;
+    past = [];
+    future = [];
+    present = historyState();
+    updateUndoButtons();
+  }
+  function updateUndoButtons() {
+    $('btnUndo').disabled = !past.length && (!stepTimer || historyState() === present);
+    $('btnRedo').disabled = !future.length;
+  }
+  // A deleted artwork or room photo can't be brought back, so steps that need it are dropped.
+  function forgetInHistory(id) {
+    const needs = (j) => { const s = JSON.parse(j); return s.interiorId === id || s.pieces.some((p) => p.artId === id); };
+    if ([...past, ...future, present].some(needs)) { resetHistory(); return; }
+    const strip = (j) => { const s = JSON.parse(j); delete s.arts[id]; return JSON.stringify(s); };
+    past = past.map(strip);
+    future = future.map(strip);
+    present = strip(present);
+  }
+  function restoreStep(json) {
+    const s = JSON.parse(json), sel = state.selectedId, camWidth = state.wallWidthCm;
+    library.forEach((a) => {
+      const was = s.arts[a.id];
+      if (!was) return; // added since: it stays in the library
+      const shape = (o) => JSON.stringify([o.rotation, o.crop, o.quad || null, o.quadRatio || null]);
+      const reshaped = shape(a) !== shape(was);
+      if (!reshaped && a.widthCm === was.widthCm) return;
+      Object.assign(a, was);
+      if (reshaped) buildArt(a);
+      persistArt(a);
+    });
+    applySnapshot(Object.assign(s, { projectId: state.projectId, projectName: state.projectName }));
+    if (state.pieces.some((p) => p.id === sel)) state.selectedId = sel;
+    const it = interior();
+    if (it && it.wallWidthCm !== state.wallWidthCm) { it.wallWidthCm = state.wallWidthCm; persistInterior(it); }
+    if (state.camera) { camPrevWidth = state.wallWidthCm; state.wallWidthCm = camWidth; }
+  }
+  function stepTo(back) {
+    if (drag) return; // a piece is being held
+    // a size field that still has the cursor would keep showing the old number
+    if (document.activeElement && document.activeElement.type === 'number') document.activeElement.blur();
+    commitStep();
+    const from = back ? past : future, to = back ? future : past;
+    if (!from.length) return;
+    to.push(present);
+    restoreStep(from.pop());
+    present = historyState();
+    markDirty();
+    refreshAll();
+  }
+  $('btnUndo').addEventListener('click', () => stepTo(true));
+  $('btnRedo').addEventListener('click', () => stepTo(false));
+  // a new touch closes the step before it, so two quick taps are two steps
+  document.addEventListener('pointerdown', (e) => {
+    if (e.isPrimary) touching.clear();
+    if (!touching.size && stepTimer) commitStep();
+    touching.add(e.pointerId);
+  }, true);
+  ['pointerup', 'pointercancel'].forEach((t) => document.addEventListener(t, (e) => touching.delete(e.pointerId), true));
 
   /* ---------------- images ---------------- */
   function loadImage(src) {
@@ -990,6 +1096,14 @@
       return;
     }
     const tag = (e.target.tagName || '').toLowerCase();
+    const key = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && (key === 'z' || key === 'y')) {
+      // while typing, and in dialogs, these keys keep their usual meaning
+      if ((tag === 'input' && !/^(range|checkbox)$/.test(e.target.type)) || dialogs.some((d) => !d.hidden)) return;
+      e.preventDefault();
+      stepTo(key === 'z' && !e.shiftKey);
+      return;
+    }
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
     if (document.querySelector('.modal:not([hidden])')) return;
     const s = selected();
@@ -1389,6 +1503,7 @@
     if (!confirm(`Delete "${a.name}" from your artworks?`)) return;
     state.pieces.forEach((p) => { if (p.artId === a.id) { p.wCm = a.widthCm; p.hCm = artH(a); p.artId = null; } });
     library = library.filter((x) => x !== a);
+    forgetInHistory(a.id);
     await DB.del('artworks', a.id).catch(() => {});
     $('artModal').hidden = true;
     markDirty();
@@ -1466,6 +1581,7 @@
           interiors = interiors.filter((x) => x !== item.it);
           await DB.del('interiors', item.it.id).catch(() => {});
           if (state.interiorId === item.it.id) selectScene(state.sceneId);
+          forgetInHistory(item.it.id);
           renderInteriors();
         });
         card.append(c, el('span', 'label', item.it.name), heartBtn(item.it.id), del);
@@ -1596,8 +1712,7 @@
     const it = interior();
     if (it) {
       it.wallWidthCm = state.wallWidthCm;
-      clearTimeout(it._t);
-      it._t = setTimeout(() => DB.put('interiors', { id: it.id, name: it.name, src: it.src, created: it.created, wallWidthCm: it.wallWidthCm }).catch(() => {}), 500);
+      persistInterior(it);
     }
     updateWallWidthUI();
     rearrangeIfLayout();
@@ -2212,6 +2327,7 @@
       dirty = false;
       $('saveState').textContent = 'Opened from My projects';
       $('projectsModal').hidden = true;
+      resetHistory();
       refreshAll();
     } catch (err) {
       toast('Could not open project: ' + (err.message || err));
@@ -2268,6 +2384,7 @@
     markDirty();
     dirty = false;
     $('saveState').textContent = '';
+    resetHistory();
     refreshAll();
   }
   $('btnSave').addEventListener('click', () => { saveProject(); });
@@ -2480,6 +2597,7 @@
     setTab('artwork');
     fitStage();
     refreshAll();
+    resetHistory();
   }
   init();
 })();

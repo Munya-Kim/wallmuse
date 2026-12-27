@@ -17,9 +17,17 @@
 <body>
 <div class="app">
   <header class="topbar">
-    <button class="icon-btn" id="btnMenu" aria-label="Menu">
-      <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
-    </button>
+    <div class="top-left">
+      <button class="icon-btn" id="btnMenu" aria-label="Menu">
+        <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+      </button>
+      <button class="icon-btn" id="btnUndo" aria-label="Undo" disabled>
+        <svg viewBox="0 0 24 24"><path d="M8.5 5L4 9.5 8.5 14"/><path d="M4 9.5h10.5a5 5 0 010 10H9"/></svg>
+      </button>
+      <button class="icon-btn" id="btnRedo" aria-label="Redo" disabled>
+        <svg viewBox="0 0 24 24"><path d="M15.5 5L20 9.5 15.5 14"/><path d="M20 9.5H9.5a5 5 0 000 10H15"/></svg>
+      </button>
+    </div>
     <div class="brand">
       <svg viewBox="0 0 100 100" aria-hidden="true">
         <rect width="100" height="100" rx="20" fill="#fff" stroke="none"/>
@@ -199,7 +207,8 @@
     <ul class="tips">
       <li>Tap a + on the wall, then tap an artwork to hang it there.</li>
       <li>Drag to move. Drag the round handle to resize.</li>
-      <li>Arrow keys nudge, Delete removes, Ctrl+S saves.</li>
+      <li>Changed your mind? The curved arrows at the top undo and redo.</li>
+      <li>Arrow keys nudge, Delete removes, Ctrl+S saves, Ctrl+Z undoes.</li>
       <li>Your artworks and current mockup are kept in this browser automatically.</li>
     </ul>
   </aside>

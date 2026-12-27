@@ -153,6 +153,71 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.screenshot({ path: `${out}/${tag}-5-frame-inches.png` });
     await p.click('[data-tab=layouts]');
     await check('the space between pieces is in inches', () => document.getElementById('gapVal').textContent === '3 in');
+    // undo and redo: one step per drag, typed size, frame, layout and room, and back again
+    const onWall = async (fx, fy) => { const c = await (await p.$('#canvas')).boundingBox(); return [c.x + c.width * fx, c.y + c.height * fy]; };
+    const wall = async () => { // the picture without the selection outline, which undo doesn't bring back
+      await p.mouse.click(...await onWall(0.5, 0.06)); await sleep(100);
+      return look();
+    };
+    const look = () => p.evaluate(() => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => res(document.getElementById('canvas').toDataURL())))));
+    const tap = (id) => p.evaluate((i) => document.getElementById(i).click(), id);
+    const can = () => p.evaluate(() => [!document.getElementById('btnUndo').disabled, !document.getElementById('btnRedo').disabled]);
+    await sleep(600);
+    expect('undo is ready after changes, and redo is not', String(await can()) === 'true,false', await can());
+    await check('the top bar fits the screen', () => {
+      const r = [...document.querySelectorAll('.topbar > *')].map((n) => n.getBoundingClientRect());
+      return r[0].left >= 0 && r[2].right <= innerWidth && r[0].right <= r[1].left && r[1].right <= r[2].left;
+    });
+    const looks = [await wall()];
+    const steps = [
+      ['a typed size', async () => {
+        await p.mouse.click(...await onWall(0.5, artY));
+        await p.evaluate(() => { const w = document.getElementById('wInput'); ['1', '12'].forEach((v) => { w.value = v; w.dispatchEvent(new Event('input')); }); w.dispatchEvent(new Event('change')); });
+      }],
+      ['dragging a piece', async () => {
+        const [x, y] = await onWall(0.5, artY);
+        await p.mouse.move(x, y); await p.mouse.down();
+        await p.mouse.move(x + 20, y + 10); await sleep(700); // a rest halfway is still one drag
+        await p.mouse.move(x + 40, y + 20); await p.mouse.up();
+      }],
+      ['a frame', () => p.evaluate(() => { document.querySelector('[data-tab=frames]').click(); document.querySelectorAll('.frame-card')[9].click(); })],
+      ['a layout', () => p.evaluate(() => { document.querySelector('[data-tab=layouts]').click(); document.querySelectorAll('.layout-card')[3].click(); })],
+      ['a room', () => p.evaluate(() => { document.querySelector('[data-tab=interiors]').click(); document.querySelectorAll('.int-card.tall')[1].click(); })],
+    ];
+    for (const [, act] of steps) { await act(); await sleep(900); looks.push(await wall()); }
+    await p.screenshot({ path: `${out}/${tag}-5-undo.png` });
+    expect('each of the changes shows on the wall', new Set(looks).size === looks.length, looks.map((l) => l.length));
+    for (let i = steps.length - 1; i >= 0; i--) {
+      await tap('btnUndo'); await sleep(150);
+      expect(`undo takes back ${steps[i][0]} in one step`, await wall() === looks[i], '');
+    }
+    for (let i = 0; i < steps.length; i++) {
+      await tap('btnRedo'); await sleep(150);
+      expect(`redo brings back ${steps[i][0]}`, await wall() === looks[i + 1], '');
+    }
+    expect('redo stops at the newest change', String(await can()) === 'true,false', await can());
+    for (const k of ['z', 'z', 'Z']) { // back, back, forward
+      await p.keyboard.down('Control'); if (k === 'Z') await p.keyboard.down('Shift');
+      await p.keyboard.press(k);
+      if (k === 'Z') await p.keyboard.up('Shift'); await p.keyboard.up('Control'); await sleep(150);
+    }
+    expect('Ctrl+Z and Ctrl+Shift+Z work', await wall() === looks[steps.length - 1], '');
+    // a new change drops what was undone; two quick taps on the screen are two steps
+    await p.click('[data-tab=layouts]');
+    const cards = await p.$$('.layout-card');
+    await cards[0].tap(); await (await p.$$('.layout-card'))[1].tap();
+    expect('a new change clears redo', String(await can()) === 'true,false', await can());
+    await tap('btnUndo'); await sleep(100);
+    await check('two quick taps are two steps', () => document.querySelectorAll('.layout-card')[0].classList.contains('on'));
+    while ((await can())[0]) { await tap('btnUndo'); await sleep(30); }
+    await check('undoing everything keeps the artworks in the library', () => document.querySelectorAll('.art-card').length === 2);
+    while ((await can())[1]) { await tap('btnRedo'); await sleep(30); }
+    // saving is not a step
+    await tap('btnSave'); await sleep(900);
+    await tap('btnUndo'); await sleep(100);
+    await check('saving a project is not an undo step', () => document.querySelectorAll('.layout-card.on').length === 0 || !document.querySelectorAll('.layout-card')[1].classList.contains('on'));
+    for (let i = 0; i < 100 && await wall() !== looks[0]; i++) { await tap('btnUndo'); await sleep(50); }
+    expect('undo gets all the way back to the first look', await wall() === looks[0], '');
     await p.click('[data-tab=interiors]'); await sleep(250);
     await check('a whole row of rooms is in view', () => {
       const r = document.querySelector('.int-card.tall').getBoundingClientRect(), v = document.getElementById('sheetBody').getBoundingClientRect();

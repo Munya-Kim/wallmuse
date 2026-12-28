@@ -20,6 +20,7 @@ Your artworks, room photos and projects are stored on that device only.
   - **Colors**: repaint the wall in any built-in room. Shadows, sun patches and wall texture stay. Not available on your own room photos.
   - **Scale**: how wide the wall is, so sizes are true to life.
 - **Frames**: No frame (with side colour: pick, image wrap, white, black), Gallery frames with mats, Float frames and Classic frames. Adjust frame width, mat and mat colour.
+- **Lining pieces up**: drag a piece close to a tidy spot and it clicks into place, with orange lines to show why: the middle of the wall, the middle or edge of another piece (so tops can be level), or equal gaps between pieces. Keep dragging to leave the spot. The arrow keys move a piece without snapping. The lines never show in saved pictures.
 - **Undo and redo**: the two curved arrows at the top take back or bring back moves, sizes, crops, frames, layouts, rooms and wall colours, one step at a time (Ctrl+Z and Ctrl+Shift+Z on a keyboard, or Cmd on a Mac or iPad). Steps are kept until you close the app, start a new mockup or open a project. Deleting an artwork or room photo can't be undone.
 - **Layouts**: single, side by side, stacked, three in a row, grids and salon walls. Change the space between pieces.
 - **AR button**: camera view that shows your art over your real wall (needs the web link, not the file).

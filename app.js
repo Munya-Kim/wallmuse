@@ -751,6 +751,35 @@
     g.restore();
   }
 
+  // the lines a dragged piece has snapped to, and bars across gaps that are now equal
+  function drawGuides(g, p, guides) {
+    const u = uiScale(), d = pieceDims(p), end = 14 * u;
+    const bar = (axis, at, from, to) => { if (axis === 'x') { g.moveTo(at, from); g.lineTo(at, to); } else { g.moveTo(from, at); g.lineTo(to, at); } };
+    g.save();
+    g.beginPath();
+    guides.forEach(({ axis, line, q, gaps }) => {
+      const cross = axis === 'x' ? 'y' : 'x', side = axis === 'x' ? 'oh' : 'ow';
+      if (gaps) {
+        gaps.forEach(([a, b]) => {
+          bar(cross, p[cross], a, b);
+          [a, b].forEach((v) => bar(axis, v, p[cross] - 6 * u, p[cross] + 6 * u));
+        });
+      } else if (!q) bar(axis, line, 0, H); // the middle of the wall
+      else {
+        const hp = d[side] / 2, hq = pieceDims(q)[side] / 2;
+        bar(axis, line, Math.min(p[cross] - hp, q[cross] - hq) - end, Math.max(p[cross] + hp, q[cross] + hq) + end);
+      }
+    });
+    // a light edge keeps the lines readable on dark and coloured walls
+    g.strokeStyle = 'rgba(255,255,255,0.75)';
+    g.lineWidth = 3.5 * u;
+    g.stroke();
+    g.strokeStyle = '#e2674e';
+    g.lineWidth = 1.5 * u;
+    g.stroke();
+    g.restore();
+  }
+
   function coverDraw(g, img, iw, ih) {
     const s = Math.max(W / iw, H / ih);
     const dw = iw * s, dh = ih * s;
@@ -799,7 +828,10 @@
     state.pieces.forEach((p) => drawPiece(g, p, null, angled, light));
     drawBackground(g, scale, true);
     const s = selected();
-    if (s && !forExport) drawSelection(g, s);
+    if (s && !forExport) {
+      if (drag && drag.guides) drawGuides(g, drag.p, drag.guides);
+      drawSelection(g, s);
+    }
     renderScale = 1;
     return c;
   }
@@ -905,7 +937,11 @@
     g.setTransform(scale, 0, 0, scale, 0, 0);
     drawBackground(g, scale, true);
     const s = selected();
-    if (s && !forExport) { layer((c) => drawSelection(c, s)); lay([s]); }
+    if (s && !forExport) {
+      const guides = drag && drag.guides;
+      layer((c) => { if (guides) drawGuides(c, drag.p, guides); drawSelection(c, s); });
+      lay(guides ? state.pieces : [s]); // guides reach across to the other pieces
+    }
     return dst;
   }
 
@@ -1016,6 +1052,56 @@
     else { p.wCm = clamp(start.w * ratio, 3, 600); p.hCm = clamp(start.h * ratio, 3, 600); }
   }
 
+  /* Snapping while a piece is dragged. Along each axis it lines up with the middle of the wall (left to right only),
+     with the middle or an edge of another piece, or where the gaps to its neighbours become equal. */
+  function snapTargets(p, at, axis) {
+    const cross = axis === 'x' ? 'y' : 'x';
+    const half = (q, ax) => pieceDims(q)[ax === 'x' ? 'ow' : 'oh'] / 2;
+    const h = half(p, axis), others = state.pieces.filter((q) => q !== p);
+    const list = axis === 'x' ? [{ pos: artX(), line: artX() }] : [];
+    others.forEach((q) => {
+      list.push({ pos: q[axis], line: q[axis], q });
+      if (p.tilt || q.tilt) return; // a tilted piece has no level edges
+      [-1, 1].forEach((side) => {
+        const line = q[axis] + side * half(q, axis);
+        list.push({ pos: line - side * h, line, q, edge: true });
+      });
+    });
+    if (!p.tilt) {
+      const row = others.filter((q) => !q.tilt && Math.abs(q[cross] - at[cross]) < half(q, cross) + half(p, cross))
+        .map((q) => ({ lo: q[axis] - half(q, axis), hi: q[axis] + half(q, axis) })).sort((a, b) => a.lo - b.lo);
+      const add = (pos, gaps) => { if (row.every((r) => pos + h <= r.lo || pos - h >= r.hi)) list.push({ pos, gaps }); };
+      for (let i = 0; i + 1 < row.length; i++) {
+        const a = row[i], b = row[i + 1], gap = b.lo - a.hi, each = (gap - 2 * h) / 2;
+        if (each > 0) add(a.hi + each + h, [[a.hi, a.hi + each], [b.lo - each, b.lo]]);
+        if (gap > 0) {
+          add(b.hi + gap + h, [[a.hi, b.lo], [b.hi, b.hi + gap]]);
+          add(a.lo - gap - h, [[a.lo - gap, a.lo], [a.hi, b.lo]]);
+        }
+      }
+    }
+    const max = axis === 'x' ? W : H;
+    return list.filter((t) => t.pos >= 0 && t.pos <= max).map((t) => Object.assign(t, { axis }));
+  }
+  // at = where the finger would put the piece. Returns where it goes, and the guides to show.
+  function snapMove(p, at) {
+    const reach = 5 * uiScale(), out = { x: at.x, y: at.y, guides: [] };
+    ['x', 'y'].forEach((axis) => {
+      const list = snapTargets(p, at, axis);
+      let best = null;
+      list.forEach((t) => {
+        const off = Math.abs(t.pos - at[axis]);
+        if (off <= reach && (!best || off < best.off - 0.01)) best = { off, pos: t.pos };
+      });
+      if (!best) return;
+      out[axis] = best.pos;
+      const hits = list.filter((t) => Math.abs(t.pos - best.pos) < 0.01);
+      // pieces of the same size share middle and edges: one line is enough
+      out.guides.push(...hits.filter((t) => !t.edge || !hits.some((o) => o.q === t.q && !o.edge)));
+    });
+    return out;
+  }
+
   const pointers = new Map();
   let drag = null;
   canvas.addEventListener('pointerdown', (e) => {
@@ -1061,8 +1147,10 @@
     if (drag.mode === 'move') {
       if (!drag.moved && Math.hypot(pt.x - drag.sx, pt.y - drag.sy) < 4 * uiScale()) return;
       drag.moved = true;
-      p.x = clamp(pt.x - drag.ox, 0, W);
-      p.y = clamp(pt.y - drag.oy, 0, H);
+      const to = snapMove(p, { x: clamp(pt.x - drag.ox, 0, W), y: clamp(pt.y - drag.oy, 0, H) });
+      p.x = to.x;
+      p.y = to.y;
+      drag.guides = to.guides;
       state.layoutMoved = true;
     } else if (drag.mode === 'resize') {
       const l = toLocal(p, pt);
@@ -1081,6 +1169,7 @@
     if (drag && (drag.mode !== 'pinch' || pointers.size < 2)) {
       if (drag.mode !== 'move' || drag.moved) renderLibrary();
       drag = null;
+      requestRender(); // takes the guides off the wall
     }
   };
   canvas.addEventListener('pointerup', endPointer);

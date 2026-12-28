@@ -370,6 +370,50 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.click('#artDone'); await sleep(300); // time for the save to reach the disk
     await p.reload(); await sleep(1500);
     await check('a straightened artwork keeps its corrected shape after reopening', () => { const c = document.querySelector('#artLibrary canvas'); return Math.abs(c.width / c.height - 1.25) < 0.02; });
+    // snapping: let go a few pixels off a tidy spot and the piece lands exactly on it; further away it stays where it is put
+    await p.click('[data-tab=interiors]'); await p.click('[data-sub=views]');
+    await p.evaluate(() => { document.querySelector('[data-view=straight]').click(); document.querySelector('[data-tab=layouts]').click(); });
+    const pieces = async () => { // the session is written shortly after each change
+      await sleep(900);
+      return p.evaluate(() => new Promise((res, rej) => {
+        const open = indexedDB.open('wallmuse', 2);
+        open.onerror = () => rej(open.error);
+        open.onsuccess = () => { open.result.transaction('session').objectStore('session').get('current').onsuccess = (e) => { open.result.close(); res(e.target.result.pieces); }; };
+      }));
+    };
+    const perPx = () => p.evaluate(() => { const c = document.getElementById('canvas'); return 1000 / c.clientHeight; }); // every view is 1000 units high
+    // drag a piece well away and back, to end dx, dy screen pixels from where it started
+    const dragTo = async (q, dx, dy, shot) => {
+      const c = await (await p.$('#canvas')).boundingBox(), u = await perPx();
+      const x = c.x + c.width / 2 + (q.x - 800) / u, y = c.y + q.y / u;
+      await p.mouse.move(x, y); await p.mouse.down();
+      await p.mouse.move(x + 20, y + 25, { steps: 3 }); await p.mouse.move(x + dx, y + dy, { steps: 3 });
+      const held = await look();
+      if (shot) await p.screenshot({ path: `${out}/${tag}-10-${shot}.png` });
+      await p.mouse.up();
+      return held !== await look(); // the guides go away when the piece is let go
+    };
+    const near = (a, b) => Math.abs(a - b) < 0.02;
+    const layout = (i) => p.evaluate((n) => document.querySelectorAll('.layout-card')[n].click(), i);
+    await layout(0);
+    let was = await pieces(), guided = await dragTo(was[0], 3, 40, 'snap-wall'), now = await pieces();
+    expect('a piece snaps to the middle of the wall', guided && near(now[0].x, was[0].x) && now[0].y > was[0].y + 10, [guided, was[0], now[0]]);
+    await dragTo(now[0], 12, 0); now = await pieces();
+    expect('a piece can still be put off the middle', now[0].x > was[0].x + 8, [was[0], now[0]]);
+    await layout(3); was = await pieces();
+    guided = await dragTo(was[2], 3, 3, 'snap-row'); now = await pieces();
+    expect('a piece snaps level with the others, with equal gaps', guided && near(now[2].x, was[2].x) && near(now[2].y, was[2].y), [guided, was, now]);
+    await layout(7); was = await pieces(); // the third piece is tall, the fourth is a small one beside it
+    const cm = await p.evaluate(() => Number(document.getElementById('wallWidth').value) * 2.54); // rounded to whole inches, so level is checked to within a unit
+    const level = was[2].y - (was[2].hCm - was[3].hCm) / 2 * 1600 / cm;
+    await dragTo(was[3], 12, (level - was[3].y) / await perPx() + 3, 'snap-top'); now = await pieces();
+    expect('the top of a smaller piece snaps level with a bigger one', Math.abs(now[3].y - level) < 1 && now[3].x > was[3].x + 8, [level, was, now]);
+    await p.evaluate(() => { document.querySelector('[data-tab=interiors]').click(); document.querySelector('[data-view=angled]').click(); }); await sleep(1500);
+    await p.evaluate(() => document.querySelector('[data-tab=layouts]').click()); await layout(3); await sleep(300);
+    const mid = await onWall(0.5, 0.36);
+    await p.mouse.move(...mid); await p.mouse.down(); await p.mouse.move(mid[0] + 8, mid[1] + 8); await p.mouse.move(mid[0] + 5, mid[1] + 1);
+    await p.screenshot({ path: `${out}/${tag}-10-snap-angled.png` });
+    await p.mouse.up();
     await ctx.close();
   }
   await b.close();

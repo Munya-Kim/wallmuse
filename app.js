@@ -74,6 +74,7 @@
     wallColor: null,
     view: 'straight',
     wallWidthCm: SCENES[0].wallWidthCm,
+    floorY: null, // where the floor meets the wall in someone's own room photo; built-in rooms have their own
     pieces: [],
     selectedId: null,
     projectId: null,
@@ -127,6 +128,9 @@
     if (state.interiorId || state.camera) return H * 0.4;
     return scene().artY;
   }
+
+  // where the floor meets the wall, 0 to 1000 from the top of the picture (more when it is below the picture), or null when unknown
+  const floorLine = () => (state.camera ? null : state.interiorId ? state.floorY : scene().floorY || null);
 
   // Messages sit just above the sheet. Opening a dialog hides them, unless keep is set (for errors that must be seen);
   // a message shown while a dialog is open goes to the bottom of the screen instead, clear of the dialog's title.
@@ -206,13 +210,13 @@
 
   function persistInterior(it) {
     clearTimeout(it._t);
-    it._t = setTimeout(() => DB.put('interiors', { id: it.id, name: it.name, src: it.src, created: it.created, wallWidthCm: it.wallWidthCm }).catch(() => {}), 500);
+    it._t = setTimeout(() => DB.put('interiors', { id: it.id, name: it.name, src: it.src, created: it.created, wallWidthCm: it.wallWidthCm, floorY: it.floorY || null }).catch(() => {}), 500);
   }
 
   function snapshot() {
     return {
       sceneId: state.sceneId, interiorId: state.interiorId, wallColor: state.wallColor, view: state.view,
-      wallWidthCm: state.wallWidthCm, projectId: state.projectId, projectName: state.projectName,
+      wallWidthCm: state.wallWidthCm, floorY: state.floorY, projectId: state.projectId, projectName: state.projectName,
       layoutId: state.layoutId, layoutMoved: state.layoutMoved, gapCm: state.gapCm,
       pieces: state.pieces.map((p) => ({
         id: p.id, artId: p.artId || null, wCm: p.wCm, hCm: p.hCm, x: p.x, y: p.y, frame: p.frame, frameCm: p.frameCm,
@@ -228,6 +232,7 @@
     state.wallColor = s.wallColor || null;
     state.view = s.view === 'angled' ? 'angled' : 'straight';
     state.wallWidthCm = s.wallWidthCm || scene().wallWidthCm;
+    state.floorY = state.interiorId ? s.floorY || interior().floorY || null : null;
     state.projectId = s.projectId || null;
     state.projectName = s.projectName || 'Untitled mockup';
     state.layoutId = s.layoutId || null;
@@ -328,7 +333,10 @@
     applySnapshot(Object.assign(s, { projectId: state.projectId, projectName: state.projectName }));
     if (state.pieces.some((p) => p.id === sel)) state.selectedId = sel;
     const it = interior();
-    if (it && it.wallWidthCm !== state.wallWidthCm) { it.wallWidthCm = state.wallWidthCm; persistInterior(it); }
+    if (it) {
+      state.floorY = s.floorY || null; // a floor line that was not set yet goes back to not set
+      if (it.wallWidthCm !== state.wallWidthCm || (it.floorY || null) !== state.floorY) { it.wallWidthCm = state.wallWidthCm; it.floorY = state.floorY; persistInterior(it); }
+    }
     if (state.camera) { camPrevWidth = state.wallWidthCm; state.wallWidthCm = camWidth; }
   }
   function stepTo(back) {
@@ -734,7 +742,9 @@
     g.stroke();
     g.restore();
     const s = artSize(p);
-    const label = fmtWH(s.w, s.h);
+    // while a piece is moved, how high it hangs matters more than its size
+    const moving = drag && drag.mode === 'move' && drag.moved && floorLine() !== null;
+    const label = moving ? `Center ${inFromFloor(p.y)} from the floor` : fmtWH(s.w, s.h);
     g.save();
     g.font = `600 ${14 * u}px -apple-system, system-ui, "Segoe UI", sans-serif`;
     const tw = g.measureText(label).width;
@@ -776,6 +786,22 @@
     g.stroke();
     g.strokeStyle = '#e2674e';
     g.lineWidth = 1.5 * u;
+    g.stroke();
+    g.restore();
+  }
+
+  // the line someone slides to where the floor meets the wall in their own room photo
+  const settingFloor = () => state.tab === 'interiors' && state.interiorSub === 'scale' && !!state.interiorId && floorLine() !== null;
+  function drawFloorLine(g) {
+    const u = uiScale();
+    g.save();
+    g.beginPath();
+    g.moveTo(0, state.floorY); g.lineTo(W, state.floorY);
+    g.strokeStyle = 'rgba(255,255,255,0.8)';
+    g.lineWidth = 5 * u;
+    g.stroke();
+    g.strokeStyle = '#e2674e';
+    g.lineWidth = 2.5 * u;
     g.stroke();
     g.restore();
   }
@@ -827,6 +853,7 @@
     const light = roomLight();
     state.pieces.forEach((p) => drawPiece(g, p, null, angled, light));
     drawBackground(g, scale, true);
+    if (!forExport && settingFloor()) drawFloorLine(g);
     const s = selected();
     if (s && !forExport) {
       if (drag && drag.guides) drawGuides(g, drag.p, drag.guides);
@@ -1152,6 +1179,7 @@
       p.y = to.y;
       drag.guides = to.guides;
       state.layoutMoved = true;
+      updateHang();
     } else if (drag.mode === 'resize') {
       const l = toLocal(p, pt);
       scaleSize(p, drag.start, Math.hypot(l.x, l.y) / drag.startDist);
@@ -1204,6 +1232,7 @@
       s.x = clamp(s.x + moves[e.key][0], 0, W);
       s.y = clamp(s.y + moves[e.key][1], 0, H);
       state.layoutMoved = true;
+      updateHang();
       markDirty();
       requestRender();
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -1220,6 +1249,7 @@
     document.querySelectorAll('#tabbar [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
     document.querySelectorAll('.tab-panel').forEach((p) => { p.hidden = p.dataset.panel !== t; });
     renderTab();
+    if (state.interiorId) requestRender(); // the floor line only shows while it is being set
     if ((t === 'frames' || t === 'layouts') && phone.matches && !localStorage.getItem('wm_swipe_tip')) {
       localStorage.setItem('wm_swipe_tip', '1');
       toast('Swipe this panel up for more options.', 4000);
@@ -1410,7 +1440,44 @@
     if (skip !== 'w' && document.activeElement !== $('wInput')) $('wInput').value = fmt(s.w);
     if (skip !== 'h' && document.activeElement !== $('hInput')) $('hInput').value = fmt(s.h);
     $('selSub').textContent = `${fmtWH(s.w, s.h)} · ${frameDef(p.frame).label}`;
+    updateHang();
   }
+
+  /* Hanging height: from the floor to the center of the art. A layout is hung as one group, so its height is that of its middle. */
+  const EYE_CM = fromIn(57);
+  const inFromFloor = (y) => `${Math.round(toIn((floorLine() - y) / ppcm()) * 10) / 10} in`;
+  function hangGroup() {
+    const p = selected(), all = !!state.layoutId && state.pieces.length > 1;
+    const pieces = all ? state.pieces : [p];
+    const top = Math.min(...pieces.map((q) => q.y - pieceDims(q).oh / 2)), low = Math.max(...pieces.map((q) => q.y + pieceDims(q).oh / 2));
+    return { all, pieces, y: (top + low) / 2 };
+  }
+  function updateHang() {
+    if (!selected()) return;
+    $('hangRow').hidden = state.camera;
+    if (state.camera) return;
+    const floor = floorLine(), btn = $('btnEye');
+    if (floor === null) {
+      $('hangText').textContent = 'Height from the floor: not known yet';
+      $('hangNote').textContent = 'Show where the floor is in your photo to see it.';
+      btn.textContent = 'Set floor line';
+      btn.disabled = false;
+      return;
+    }
+    const g = hangGroup(), eye = floor - EYE_CM * ppcm(), seen = eye >= 0 && eye <= H;
+    $('hangText').textContent = `${g.all ? 'Layout center' : 'Center'}: ${scene().quad && !state.interiorId ? '' : 'about '}${inFromFloor(g.y)} from the floor`;
+    $('hangNote').textContent = seen ? 'Galleries hang art with its center 57 in from the floor.' : 'Eye level, 57 in from the floor, is outside this picture.';
+    btn.textContent = 'Set to eye level';
+    btn.disabled = !seen || Math.abs(g.y - eye) < 0.01;
+  }
+  $('btnEye').addEventListener('click', () => {
+    if (floorLine() === null) { askForFloor(); return; }
+    withSel(() => {
+      const g = hangGroup(), by = floorLine() - EYE_CM * ppcm() - g.y;
+      g.pieces.forEach((q) => { q.y = clamp(q.y + by, 0, H); });
+      state.layoutMoved = true;
+    });
+  });
   function setSize(p, wCm, hCm) {
     const a = artOf(p);
     if (a) {
@@ -1692,6 +1759,7 @@
     state.interiorSub = b.dataset.sub;
     renderInteriors();
     showRoomOptions();
+    if (state.interiorId) requestRender();
   }));
   // on a phone the options are below the fold, so bring them up
   function showRoomOptions() {
@@ -1747,6 +1815,7 @@
     state.interiorId = null;
     state.sceneId = sc.id;
     state.wallWidthCm = sc.wallWidthCm;
+    state.floorY = null;
     state.pieces.forEach((p) => { p.x += artX() - prevX; p.y = clamp(p.y + (artY() - prevY), 0, H); });
     rearrangeIfLayout();
     keepInView();
@@ -1763,6 +1832,7 @@
     const prevY = artY(), prevX = artX();
     state.interiorId = id;
     state.wallWidthCm = it.wallWidthCm || 350;
+    state.floorY = it.floorY || null;
     state.pieces.forEach((p) => { p.x += artX() - prevX; p.y = clamp(p.y + (artY() - prevY), 0, H); });
     markDirty();
     refreshAll();
@@ -1795,6 +1865,30 @@
     const seen = state.wallWidthCm * (isTall() ? 0.5 : 1);
     $('wallWidth').value = toIn(state.wallWidthCm);
     $('wallWidthVal').textContent = `${Math.round(toIn(seen))} in`;
+    $('floorField').hidden = !state.interiorId || state.camera;
+    $('floorLine').value = H - (state.floorY || FLOOR_GUESS);
+    $('floorLineVal').textContent = state.floorY ? `${Math.round(toIn(state.floorY / ppcm()))} in of wall above it` : 'Not set';
+    updateHang();
+  }
+  const FLOOR_GUESS = 850;
+  function setFloor(y) {
+    const it = interior();
+    if (!it) return;
+    state.floorY = it.floorY = y;
+    persistInterior(it);
+    updateWallWidthUI();
+    markDirty();
+    requestRender();
+  }
+  $('floorLine').addEventListener('input', (e) => setFloor(H - Number(e.target.value)));
+  // from the hanging height of a piece: go to the slider, with the line showing on the picture
+  function askForFloor() {
+    state.interiorSub = 'scale';
+    setTab('interiors');
+    setFloor(FLOOR_GUESS);
+    setSheetOpen(true, true);
+    const body = $('sheetBody');
+    scrollSheet(body.scrollTop + $('floorField').getBoundingClientRect().top - body.getBoundingClientRect().top - 10, false);
   }
   $('wallWidth').addEventListener('input', (e) => {
     state.wallWidthCm = fromIn(Number(e.target.value));
@@ -2370,7 +2464,7 @@
       const data = Object.assign(snapshot(), {
         id: state.projectId, name: state.projectName.trim() || 'Untitled mockup', updated: Date.now(), version: 2, thumb,
         artworks: used,
-        interior: it ? { id: it.id, name: it.name, src: it.src, created: it.created, wallWidthCm: it.wallWidthCm } : null,
+        interior: it ? { id: it.id, name: it.name, src: it.src, created: it.created, wallWidthCm: it.wallWidthCm, floorY: it.floorY || null } : null,
       });
       await DB.put('projects', data);
       dirty = false;

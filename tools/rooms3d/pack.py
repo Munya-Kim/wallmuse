@@ -188,7 +188,7 @@ def pack(r):
     px, floor = small[bare], small[-12:, :].mean((0, 1))
     return {k: v for k, v in dict(
         id=r['id'], name=r['name'], kind=r['kind'], photo=True, tall=tall, wallWidthCm=round(per * 1600), wallCm=[round(info['widthCm']), round(seen)],
-        artX=r.get('artX'), artY=r['artY'], wall=[hexa(np.percentile(px, 70, 0)), hexa(np.percentile(px, 35, 0))], floor=hexa(floor),
+        artX=r.get('artX'), artY=r['artY'], floorY=round(1000 * (1 - info['floorCm'] / (info['widthCm'] / info['aspect']))), wall=[hexa(np.percentile(px, 70, 0)), hexa(np.percentile(px, 35, 0))], floor=hexa(floor),
         sizeNote='A 3D room built to real size. ' + r['note'], quad=[[round(x0 + x * uw, 2), round(y * 1000, 2)] for x, y in info['quad']],
         thumb=f"rooms/thumbs/{r['id']}.jpg").items() if v is not None}
 
@@ -196,5 +196,6 @@ def pack(r):
 with ProcessPoolExecutor(4) as pool: out = list(pool.map(pack, [r for r in ROOMS if not ONLY or r['id'] in ONLY]))
 if not ONLY: (ROOT / 'rooms/rooms3d.js').write_text(
     "/* WallMuse's own 3D rooms, listed before the photo rooms. Made by tools/rooms3d/pack.py, so change them there.\n"
+    ' * floorY = where the floor meets the wall, from the top, in the same units as artY.\n'
     ' * quad = where the four corners of the straight picture land in the side view, in 1600 x 1000 units. */\n'
     'window.WM_PHOTO_ROOMS = [\n' + ',\n'.join(json.dumps(o) for o in out) + '\n].concat(window.WM_PHOTO_ROOMS || []);\n')

@@ -109,6 +109,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .sel-panel { margin-top: 14px; background: var(--card); border-radius: var(--radius); padding: 12px 14px; }
 .sel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
 .sel-title { font-weight: 600; }
+.hang-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; font-size: 14px; }
+.hang-row .chip-btn { flex: none; }
 .action-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 
 /* filters & subtabs */

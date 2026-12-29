@@ -76,6 +76,10 @@
               <div class="field-head"><label for="tilt">Tilt</label><output id="tiltVal"></output></div>
               <input type="range" id="tilt" min="-15" max="15" step="0.5">
             </div>
+            <div class="hang-row" id="hangRow">
+              <div><div id="hangText"></div><div class="muted small" id="hangNote"></div></div>
+              <button class="chip-btn" id="btnEye">Set to eye level</button>
+            </div>
             <label class="check"><input type="checkbox" id="shadow"> Wall shadow</label>
             <label class="check" id="lightRow"><input type="checkbox" id="light"> Room light <span class="muted small">(off shows your exact colours)</span></label>
             <div class="action-row">
@@ -125,6 +129,11 @@
             </div>
             <p class="hint" id="roomDims" hidden></p>
             <p class="hint">How wide the wall in the picture is, edge to edge. It sets the real-size scale, so measure your own wall when using your own photo or the camera.</p>
+            <div class="field" id="floorField" hidden>
+              <div class="field-head"><label for="floorLine">Floor line</label><output id="floorLineVal"></output></div>
+              <input type="range" id="floorLine" min="0" max="600" step="2">
+              <p class="hint">Slide until the orange line sits where the wall meets the floor. The app then knows how high your art hangs.</p>
+            </div>
           </div>
         </div>
 
@@ -207,6 +216,7 @@
     <ul class="tips">
       <li>Tap a + on the wall, then tap an artwork to hang it there.</li>
       <li>Drag to move. Orange lines show when a piece is in line with the others or the middle of the wall. Drag the round handle to resize.</li>
+      <li>Select a piece to see how high it hangs. Set to eye level puts its center 57 in from the floor, like a gallery.</li>
       <li>Changed your mind? The curved arrows at the top undo and redo.</li>
       <li>Arrow keys nudge, Delete removes, Ctrl+S saves, Ctrl+Z undoes.</li>
       <li>Your artworks and current mockup are kept in this browser automatically.</li>

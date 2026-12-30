@@ -17,8 +17,7 @@ When an item ships, tick it and add the date. Batsi can reorder, add or delete l
 - [x] (2026-12-26) Bigger wall on iPhone: bottom panel starts short (tabs plus one row) and swipes up to expand, down to collapse (UX-REVIEW.md item 9, approved by Batsi 2026-12-21)
 - [x] (2026-12-27) Undo and redo (buttons in the top bar plus Ctrl+Z / Ctrl+Shift+Z) for moves, resizes, frames, layouts and room changes
 - [x] (2026-12-28) Snap and alignment guides while dragging (wall centre, centre lines of other pieces, equal spacing, level tops)
-- [ ] Hanging-height helper: show the height of the artwork centre from the floor (gallery standard 57 in) with a "Set to eye level" button
-- [ ] Print size presets in the size editor (in inches only: 8x10, 11x14, 16x20, 18x24, 24x36)
+- [x] (2026-12-30) Print size presets in the size editor (in inches only: 8x10, 11x14, 16x20, 18x24, 24x36)
 - [ ] Works offline once added to the Home Screen (service worker caching the app files)
 - [ ] Artwork details: artist name, title, medium, year and price fields, plus optional caption label beside the piece in exports
 - [ ] Optional signature or watermark text on exported images

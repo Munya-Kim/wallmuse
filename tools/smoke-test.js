@@ -60,7 +60,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.click('.art-card'); await sleep(900);
     const controlsInView = () => {
       const v = document.getElementById('sheetBody').getBoundingClientRect();
-      return ['selTitle', 'wInput', 'hInput', 'tilt'].every((id) => {
+      return ['selTitle', 'wInput', 'hInput', 'printSizes'].every((id) => {
         const r = document.getElementById(id).getBoundingClientRect();
         return r.height > 0 && r.top >= v.top && r.bottom <= v.bottom;
       });
@@ -145,6 +145,26 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       return [w.value, document.getElementById('selSub').textContent];
     });
     if (typed[0] !== '8.25' || !/^8\.25 x [\d.]+ in /.test(typed[1])) errs.push(`${tag} check failed: a size typed in inches is kept (${typed})`);
+    // print sizes: the logo is square, so it fits inside the paper; an undo takes the size back in one step
+    const print = (box, i) => p.evaluate((b, n) => {
+      const all = [...document.getElementById(b).children]; all[n].click();
+      const f = b === 'artPrints' ? ['artW', 'artH', 'artSizeHint'] : ['wInput', 'hInput', 'printHint'];
+      return [document.getElementById(f[0]).value, document.getElementById(f[1]).value, all.map((x) => (x.classList.contains('on') ? 1 : 0)).join(''), document.getElementById(f[2]).textContent].join('|');
+    }, box, i);
+    await check('all print sizes fit in one row', () => {
+      const v = document.getElementById('selPanel').getBoundingClientRect(), b = [...document.getElementById('printSizes').children];
+      return b.length === 5 && b.every((n) => { const r = n.getBoundingClientRect(); return r.left >= v.left && r.right <= v.right && n.scrollWidth <= n.clientWidth && r.top === b[0].getBoundingClientRect().top; });
+    });
+    let got = await print('printSizes', 0);
+    expect('a square picture fits inside 8 x 10', got === '8|8|10000|Whole picture: 8 x 8 in. Crop to 4:5 to fill 8 x 10.', got);
+    await p.screenshot({ path: `${out}/${tag}-5-print.png` });
+    await sleep(700); // these clicks have no touch to close a step, so let the first one settle
+    await p.focus('#wInput'); got = await print('printSizes', 4);
+    expect('a print size replaces a number being typed', got.startsWith('24|24|00001|'), got);
+    await sleep(700); await p.click('#btnUndo'); await sleep(150);
+    await check('undo takes back a print size', () => document.getElementById('wInput').value === '8');
+    await p.evaluate(() => { const w = document.getElementById('wInput'); w.value = 8.25; w.dispatchEvent(new Event('input')); w.dispatchEvent(new Event('change')); });
+    await check('another size marks no print size', () => !document.querySelector('#printSizes .on') && document.getElementById('printHint').hidden);
     await p.click('[data-tab=frames]');
     await p.evaluate(() => [...document.querySelectorAll('.frame-card')][1].click()); await sleep(200);
     await check('frame and mat widths are in inches', () => document.getElementById('frameWidthVal').textContent === '0.75 in' && document.getElementById('matWidthVal').textContent === '2 in');
@@ -365,6 +385,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     if (Math.abs(flat.ratio - 1.5) > 0.06) errs.push(`${tag} check failed: a straightened 600 x 400 poster gets its real shape (ratio ${flat.ratio})`);
     const want = [[220, 40, 40], [40, 200, 40], [40, 40, 220], [230, 210, 40], [220, 40, 40], [230, 210, 40]];
     if (!want.every((c, i) => c.every((v, k) => Math.abs(v - flat.quarters[i][k]) < 40))) errs.push(`${tag} check failed: straightened colours (${JSON.stringify(flat.quarters)})`);
+    // the poster is wide and about 3:2, so 24 x 36 turns sideways and fills; 8 x 10 is another shape, so it only fits inside
+    got = await print('artPrints', 4);
+    expect('a straightened 3:2 poster becomes exactly 36 x 24', got.startsWith('36|24|00001|Enter'), got);
+    await check('Done is on screen with the print sizes', () => document.getElementById('artDone').getBoundingClientRect().bottom <= innerHeight);
+    await p.screenshot({ path: `${out}/${tag}-9-print.png` });
+    got = await print('artPrints', 0);
+    expect('a 3:2 poster fits inside 8 x 10', /^10\|6\.6[5-9]\|10000\|Whole picture: .* Crop to 5:4 to fill 8 x 10\.$/.test(got), got);
+    await p.evaluate(() => { const w = document.getElementById('artW'); w.value = 20; w.dispatchEvent(new Event('input')); });
     await p.evaluate(() => { const h = document.getElementById('artH'); h.value = 16; h.dispatchEvent(new Event('input')); h.dispatchEvent(new Event('change')); });
     await check('the height of a straightened artwork can be corrected', () => document.getElementById('artW').value === '20' && document.getElementById('artH').value === '16');
     await p.click('#artDone'); await sleep(300); // time for the save to reach the disk
@@ -414,6 +442,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.mouse.move(...mid); await p.mouse.down(); await p.mouse.move(mid[0] + 8, mid[1] + 8); await p.mouse.move(mid[0] + 5, mid[1] + 1);
     await p.screenshot({ path: `${out}/${tag}-10-snap-angled.png` });
     await p.mouse.up();
+    // an empty spot takes the exact print size
+    await tap('btnMenu'); p.once('dialog', (d) => d.accept()); await tap('btnNew'); await sleep(600);
+    await p.click('[data-tab=artwork]'); await p.mouse.click(...await onWall(0.5, artY)); await sleep(500);
+    got = await print('printSizes', 1);
+    expect('an empty spot becomes exactly 11 x 14', got === '11|14|01000|', got);
+    await p.screenshot({ path: `${out}/${tag}-11-empty-print.png` });
     await ctx.close();
   }
   await b.close();

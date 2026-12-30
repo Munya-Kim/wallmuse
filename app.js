@@ -46,6 +46,8 @@
   const INTERIOR_FILTERS = [['all', 'All'], ['mine', 'My interiors'], ['favorites', 'Favorites'],
     ['living', 'Living room'], ['bed', 'Bedroom'], ['side', 'Sideboard'], ['kitchen', 'Kitchen and bath'], ['work', 'Desk'], ['open', 'Open wall']];
   const RATIOS = [['Free', 0], ['1:1', 1], ['4:5', 4 / 5], ['5:4', 5 / 4], ['3:4', 3 / 4], ['4:3', 4 / 3], ['2:3', 2 / 3], ['3:2', 3 / 2], ['16:9', 16 / 9]];
+  // Standard print sizes in inches, short side first. The third part is the crop shape that fills it, where the crop window has one.
+  const PRINTS = [[8, 10, [4, 5]], [11, 14], [16, 20, [4, 5]], [18, 24, [3, 4]], [24, 36, [2, 3]]];
   // Layouts are columns of [width, height] spots in inches, placed left to right.
   const LAYOUTS = [
     { id: 'single', cols: [[[20, 24]]] },
@@ -111,7 +113,12 @@
   const selected = () => state.pieces.find((p) => p.id === state.selectedId) || null;
   const artById = (id) => library.find((a) => a.id === id) || null;
   const artOf = (p) => (p._art !== undefined ? p._art : artById(p.artId));
-  const artH = (a) => a.widthCm * a.art.height / a.art.width;
+  // The photo's shape is only known to the pixel, so a height that close to a quarter inch is that quarter inch.
+  function artHAt(a, wCm) {
+    const h = wCm * a.art.height / a.art.width, tidy = fromIn(Math.round(toIn(h) * 4) / 4);
+    return tidy > 0 && Math.abs(h - tidy) <= 1.5 * wCm / a.art.width ? tidy : h;
+  }
+  const artH = (a) => artHAt(a, a.widthCm);
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
   function artSize(p) {
@@ -1410,7 +1417,64 @@
     if (skip !== 'w' && document.activeElement !== $('wInput')) $('wInput').value = fmt(s.w);
     if (skip !== 'h' && document.activeElement !== $('hInput')) $('hInput').value = fmt(s.h);
     $('selSub').textContent = `${fmtWH(s.w, s.h)} · ${frameDef(p.frame).label}`;
+    $('printHint').textContent = markPrint('printSizes', artOf(p), s);
+    $('printHint').hidden = !$('printHint').textContent;
   }
+
+  /* Print sizes: the paper turns to suit the picture. A picture of another shape is made as big as fits, never stretched
+     or cut. A straightened photo's shape is an estimate, so when it is close the print size corrects it. */
+  function printFit(a, s, [short, long]) {
+    const w = fromIn(s.w > s.h ? long : short), h = fromIn(s.w > s.h ? short : long);
+    if (!a || Math.abs(artHAt(a, w) - h) < 0.01) return { w, h, fills: true };
+    const shape = a.art.width / a.art.height;
+    if (a.quad && Math.abs(shape / (w / h) - 1) < 0.06) return { w, h, fills: true, reshape: true };
+    const fw = Math.min(w, h * shape);
+    return { w: fw, h: artHAt(a, fw), fills: false };
+  }
+  function buildPrintSizes(id, onPick) {
+    PRINTS.forEach((print) => {
+      const b = el('button', '', `${print[0]} x ${print[1]}`);
+      b.setAttribute('aria-label', `${print[0]} by ${print[1]} inches`);
+      b.addEventListener('click', () => {
+        // on iPhone a tapped button doesn't take the cursor out of a size field, which would keep its old number
+        if (document.activeElement && document.activeElement.type === 'number') document.activeElement.blur();
+        onPick(print);
+      });
+      $(id).append(b);
+    });
+  }
+  // Marks the print size in use. Returns a note when the picture doesn't fill it.
+  function markPrint(id, a, s) {
+    let note = '';
+    PRINTS.forEach((print, i) => {
+      const f = printFit(a, s, print);
+      const on = Math.abs(f.w - s.w) < 0.01 && Math.abs(f.h - s.h) < 0.01;
+      const b = $(id).children[i];
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on);
+      if (!on || f.fills) return;
+      const crop = print[2] && (s.w > s.h ? [print[2][1], print[2][0]] : print[2]);
+      note = `Whole picture: ${fmtWH(s.w, s.h)}.` + (crop ? ` Crop to ${crop.join(':')} to fill ${print[0]} x ${print[1]}.` : '');
+    });
+    return note;
+  }
+  function applyPrint(a, print) {
+    const f = printFit(a, { w: a.widthCm, h: artH(a) }, print);
+    if (f.reshape) {
+      a.quadRatio = f.w / f.h * a.crop.h / a.crop.w;
+      buildArt(a);
+    }
+    a.widthCm = f.w;
+  }
+  buildPrintSizes('printSizes', (print) => {
+    const p = selected();
+    if (!p) return;
+    const a = artOf(p);
+    if (a) { applyPrint(a, print); setSize(p, a.widthCm, null); }
+    else { const f = printFit(null, artSize(p), print); setSize(p, f.w, f.h); }
+    updateSizeFields();
+    renderLibrary();
+  });
   function setSize(p, wCm, hCm) {
     const a = artOf(p);
     if (a) {
@@ -1531,9 +1595,6 @@
     $('artTitle').textContent = isNew ? 'How big is it?' : 'Artwork details';
     $('artName').value = a.name;
     fillArtModal();
-    $('artSizeHint').textContent = a.quad
-      ? 'Enter the real size of the artwork. The shape was worked out from the photo, so correct the height if it is a little off.'
-      : "Enter the real size of the artwork. Height follows the image's shape.";
     $('artModal').hidden = false;
     if (isNew) setTimeout(() => $('artW').select(), 50);
   }
@@ -1541,6 +1602,9 @@
     const a = modalArt;
     if (skip !== 'w') $('artW').value = fmt(a.widthCm);
     if (skip !== 'h') $('artH').value = fmt(artH(a));
+    $('artSizeHint').textContent = markPrint('artPrints', a, { w: a.widthCm, h: artH(a) }) || (a.quad
+      ? 'Enter the real size of the artwork. The shape was worked out from the photo, so correct the height if it is a little off.'
+      : "Enter the real size of the artwork. Height follows the image's shape.");
     const c = $('artPreview'), g = c.getContext('2d');
     g.clearRect(0, 0, c.width, c.height);
     const s = Math.min(c.width / a.thumb.width, c.height / a.thumb.height);
@@ -1565,6 +1629,7 @@
     artChanged();
   });
   $('artH').addEventListener('input', (e) => { if (modalArt.quad) return; const v = parseFloat(e.target.value); if (v > 0) { modalArt.widthCm = clamp(fromIn(v) * modalArt.art.width / modalArt.art.height, 1, 1000); fillArtModal('h'); artChanged(); } });
+  buildPrintSizes('artPrints', (print) => { applyPrint(modalArt, print); fillArtModal(); artChanged(); });
   function closeArtModal() {
     clearTimeout(modalArt._t); // save now: the app may be closed straight after
     DB.put('artworks', artRecord(modalArt)).catch(() => {});

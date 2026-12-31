@@ -5,11 +5,68 @@ const path = require('path');
 const fs = require('fs');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
+  const http = require('http');
   const file = path.resolve(process.argv[2] || 'index.html');
   const out = process.argv[3] || '/tmp/wallmuse-shots';
   fs.mkdirSync(out, { recursive: true });
   const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'], headless: 'new', userDataDir: '/tmp/wm-prof-' + process.pid + '-' + Date.now() });
   const errs = [];
+  // Opens the app from a small web server, switches the server off and opens it again.
+  async function offline() {
+    const root = path.dirname(file), hits = [];
+    const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg' };
+    let extra = '', stall = false;
+    const server = http.createServer((q, r) => {
+      const name = decodeURIComponent(q.url.split('?')[0]).replace(/^\/$/, '/index.html');
+      hits.push(name);
+      if (stall) return; // a connection that never answers
+      fs.readFile(path.join(root, path.normalize(name)), (e, d) => {
+        r.writeHead(e ? 404 : 200, { 'Content-Type': types[path.extname(name)] || 'text/plain' });
+        r.end(e ? '' : name === '/index.html' ? d + extra : d);
+      });
+    });
+    const start = (port) => new Promise((r) => server.listen(port, '127.0.0.1', r));
+    const stop = () => new Promise((r) => { server.close(r); server.closeAllConnections(); });
+    const ok = (what, pass, got) => { if (!pass) errs.push(`offline check failed: ${what} ${JSON.stringify(got)}`); };
+    await start(0);
+    const port = server.address().port, url = `http://127.0.0.1:${port}/`;
+    const shell = fs.readFileSync(path.join(root, 'sw.js'), 'utf8').match(/const SHELL = \[([^\]]*)\]/)[1].match(/[^',\s]+/g);
+    const used = [...fs.readFileSync(file, 'utf8').matchAll(/<(?:script|link)[^>]*(?:src|href)="(?!data:)([^"]+)"/g)].map((m) => m[1]);
+    ok('sw.js lists every file index.html loads', used.every((f) => shell.includes(f)), used.filter((f) => !shell.includes(f)));
+    const ctx = await b.createBrowserContext(), p = await ctx.newPage();
+    await p.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    p.on('pageerror', (e) => errs.push(`offline pageerror: ${e.message}`));
+    const rooms = await (await p.goto(url), p.evaluate(() => window.WM_SCENES.filter((s) => s.quad).slice(0, 3).map((s) => s.id)));
+    const keeps = (n) => p.waitForFunction(async (f) => !!(await caches.match(new URL(f, location.href).href)), { timeout: 15000, polling: 200 }, n);
+    const count = await p.evaluate(() => new Set(window.WM_SCENES.map((s) => s.thumb).filter((t) => /^rooms/.test(t))).size);
+    await keeps(`rooms/${rooms[0]}.js`); // open before the worker was there
+    await p.waitForFunction(async (n) => (await (await caches.open('wallmuse-rooms')).keys()).filter((k) => /thumbs/.test(k.url)).length === n, { timeout: 30000, polling: 200 }, count);
+    const pick = (i) => p.evaluate((n) => { document.querySelector('[data-tab=interiors]').click(); document.querySelectorAll('.int-card')[n + 1].click(); }, i);
+    const shown = (i) => p.waitForFunction((n) => !!window.WM_SCENES.filter((s) => s.quad)[n].img, { timeout: 8000 }, i).then(() => true, () => false);
+    await pick(1); await keeps(`rooms/${rooms[1]}.js`); await sleep(800); // time for the autosave
+    const opens = async () => { await p.goto(url, { waitUntil: 'load', timeout: 20000 }); await sleep(800); return p.evaluate(() => document.querySelectorAll('.art-card').length === 1); };
+    extra = '<!-- newer -->';
+    await opens();
+    ok('a new version shows the next time the app opens', (await p.content()).includes('newer'), '');
+    await stop();
+    ok('the app opens with no internet', await opens(), '');
+    ok('the session comes back in the room it was left in', await shown(1), '');
+    await pick(0);
+    ok('a room opened before works with no internet', await shown(0), '');
+    await sleep(500);
+    await p.screenshot({ path: `${out}/offline-1-room.png` });
+    await p.evaluate(() => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }));
+    await pick(2); await sleep(700);
+    const msg = await p.evaluate(() => document.getElementById('toast').textContent);
+    ok('a room that is not on the device says so', /No internet/.test(msg), msg);
+    await p.screenshot({ path: `${out}/offline-2-new-room.png` });
+    await start(port);
+    await p.evaluate(() => { delete navigator.onLine; dispatchEvent(new Event('online')); });
+    ok('that room loads by itself when the internet is back', await shown(2), '');
+    stall = true; const t = Date.now();
+    ok('the app opens on a connection that never answers', await opens(), Date.now() - t);
+    await stop(); await ctx.close();
+  }
   for (const [tag, vp] of [['iphone-se', { width: 375, height: 667, deviceScaleFactor: 2, isMobile: true, hasTouch: true }], ['iphone', { width: 390, height: 844, deviceScaleFactor: 3, isMobile: true, hasTouch: true }], ['ipad', { width: 1024, height: 1366, deviceScaleFactor: 1, isMobile: true, hasTouch: true }]]) {
     if (process.argv[4] && process.argv[4] !== tag) continue;
     const ctx = await b.createBrowserContext(); // fresh storage, so every screen size starts in the first room
@@ -450,6 +507,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.screenshot({ path: `${out}/${tag}-11-empty-print.png` });
     await ctx.close();
   }
+  await offline().catch((e) => errs.push(`offline: ${e.message}`));
   await b.close();
   console.log(errs.length ? 'FAIL\n' + errs.join('\n') : 'PASS (screenshots in ' + out + ')');
   process.exit(errs.length ? 1 : 0);

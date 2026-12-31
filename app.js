@@ -807,12 +807,12 @@
     }
     if (scene().photo) {
       const sc = scene();
-      if (!sc.img) window.WM_loadPhoto(sc).then(requestRender).catch((e) => toast(e.message));
+      if (!sc.img) window.WM_loadPhoto(sc).then(requestRender).catch((e) => toast(e.message, 5000));
       else if (state.wallColor && !sc.wallMask && !sc.wallFailed) {
         window.WM_loadWall(sc).then(requestRender).catch((e) => { sc.wallFailed = true; toast(e.message); });
       }
       if (wantsSideView() && !sc.angled && !sc.angledFailed) {
-        window.WM_loadAngled(sc).then(requestRender).catch((e) => { sc.angledFailed = true; toast(e.message); });
+        window.WM_loadAngled(sc).then(requestRender).catch((e) => { sc.angledFailed = true; toast(e.message, 5000); });
       }
       window.WM_drawScene(sc, g, front ? 'front' : 'back', state.wallColor, !!model() && isAngled());
       return;
@@ -2717,6 +2717,22 @@
     DB.put('session', Object.assign({ id: 'current' }, snapshot())).catch(() => {});
   });
 
+  /* ---------------- offline (see sw.js) ---------------- */
+  window.addEventListener('online', () => { // fetch whatever was missing
+    SCENES.forEach((sc) => { sc.wallFailed = sc.angledFailed = false; });
+    requestRender();
+  });
+  function keepOffline() {
+    if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return; // not when opened as a file
+    const sw = navigator.serviceWorker;
+    sw.register('sw.js', { updateViaCache: 'none' }).then(() => sw.ready).then(async (reg) => {
+      await window.WM_loadPhoto(scene()).catch(() => {}); // the room on screen, so it is there next time
+      const here = new URL('.', location.href).href;
+      const files = performance.getEntriesByType('resource').map((r) => r.name.split('?')[0]);
+      reg.active.postMessage({ keep: files.filter((n) => n.startsWith(here + 'rooms/')).map((n) => n.slice(here.length)) });
+    }).catch(() => {}); // the app still works, just not offline
+  }
+
   async function init() {
     fitStage();
     let sess = null;
@@ -2752,6 +2768,7 @@
     fitStage();
     refreshAll();
     resetHistory();
+    keepOffline();
   }
   init();
 })();

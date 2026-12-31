@@ -488,6 +488,10 @@
       document.head.append(s);
     });
   }
+  // sw.js keeps the rooms that have been opened, so without internet only a new one is missing.
+  const cantLoad = (what) => new Error(navigator.onLine === false
+    ? `No internet, and ${what} isn't on this device yet. Rooms you have opened before still work.`
+    : `Could not load ${what}. Check your connection and try again.`);
   function loadImage(src) {
     return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src || ''; });
   }
@@ -505,7 +509,7 @@
     sc.angledLoading = sc.angledLoading || loadModel(`${sc.id}-angled`);
     try { sc.angled = await sc.angledLoading; } catch (e) {
       sc.angledLoading = null;
-      throw new Error('Could not load the angled view. Check your connection and try again.');
+      throw cantLoad('the angled view');
     }
   };
   // How light falls on each room's wall (rooms/light.js). A room still works without it, just less lifelike.
@@ -539,14 +543,14 @@
     if (sc.quad) {
       const m = loadModel(sc.id).then((d) => letGo(Object.assign(sc, d))).catch(() => {
         loading.delete(sc.id);
-        throw new Error(`Could not load ${sc.name}. Check your connection and try again.`);
+        throw cantLoad(sc.name);
       });
       loading.set(sc.id, m);
       return m;
     }
     const lit = loadLight(sc);
     const p = new Promise((res, rej) => {
-      const fail = () => { loading.delete(sc.id); rej(new Error(`Could not load the ${sc.name} photo. Check your connection and try again.`)); };
+      const fail = () => { loading.delete(sc.id); rej(cantLoad(sc.name)); };
       const s = document.createElement('script');
       s.src = `rooms/${sc.id}.js`;
       s.onerror = fail;
@@ -578,7 +582,7 @@
       sc.wallMask = mask;
     } catch (e) {
       wallsFile = null;
-      throw new Error('Could not load the wall colours. Check your connection and try again.');
+      throw cantLoad('the wall color');
     }
   };
   const paint = { key: '', out: null }; // the last repainted room

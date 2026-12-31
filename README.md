@@ -9,6 +9,8 @@ See your artwork hanging on a wall at real size before you sell, print or frame 
 
 Your artworks, room photos and projects are stored on that device only.
 
+WallMuse also opens without internet. Open it once from its icon while you are online first. Every room you have opened stays on the device; a room you have never opened needs internet the first time.
+
 ## How to use it
 - **Bottom panel (iPhone)**: it starts short so the wall gets the space. Swipe it up, or tap the small bar at its top, for all the controls. Swipe down to make it short again. Changing tabs also makes it short.
 - **+ button**: add a photo of your artwork, crop it, then type its real size.
@@ -36,6 +38,7 @@ All sizes are in inches.
 - `scenes.js`: the code that shows photo rooms, plus the old drawn rooms, which are no longer offered and only kept for projects saved with one
 - `warp.js`: the maths that straightens photos
 - `detect.js`: finds the painting's four corners in a photo
+- `sw.js`: makes the app work without internet. If you add a file that `index.html` loads, add it to the list at the top
 - `rooms/`: the photo rooms. `rooms.js` lists each one with its wall size, what that size was worked out from, and the photo credit. Pictures are from Unsplash and Pexels under their free licences
 - `rooms/light.js`: how light falls on the wall of each room. Made by `tools/make-light.py`; run it again after adding a room
 - `rooms/walls.js`: where the painted wall is in each room, for wall colours. Made by `tools/make-walls.py`

@@ -19,7 +19,7 @@ When an item ships, tick it and add the date. Batsi can reorder, add or delete l
 - [x] (2026-12-28) Snap and alignment guides while dragging (wall centre, centre lines of other pieces, equal spacing, level tops)
 - [x] (2026-12-30) Print size presets in the size editor (in inches only: 8x10, 11x14, 16x20, 18x24, 24x36)
 - [x] (2026-12-31) Works offline once added to the Home Screen: the app, your work and every room you have opened before
-- [ ] Artwork details: artist name, title, medium, year and price fields, plus optional caption label beside the piece in exports
+- [x] (2027-01-01) Artwork details: artist name, title, medium, year and price fields, plus optional caption label beside the piece in exports
 - [ ] Optional signature or watermark text on exported images
 - [ ] Lighting control for rooms: brightness and warm/cool tone
 - [ ] "Export every room" contact sheet: the current wall shown in all rooms in one image

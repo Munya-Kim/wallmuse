@@ -209,6 +209,7 @@
     <ul class="tips">
       <li>Tap a + on the wall, then tap an artwork to hang it there.</li>
       <li>Drag to move. Orange lines show when a piece is in line with the others or the middle of the wall. Drag the round handle to resize.</li>
+      <li>To show the artist, title and price beside a piece, tap ⋮ on the artwork and turn on the wall label.</li>
       <li>Changed your mind? The curved arrows at the top undo and redo.</li>
       <li>Arrow keys nudge, Delete removes, Ctrl+S saves, Ctrl+Z undoes.</li>
       <li>Your artworks and current mockup are kept in this browser automatically.</li>
@@ -244,10 +245,10 @@
 
 <!-- Artwork details modal -->
 <div class="modal" id="artModal" hidden>
-  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="artTitle">
+  <div class="modal-card keep-actions" role="dialog" aria-modal="true" aria-labelledby="artTitle">
     <h3 id="artTitle">Artwork details</h3>
     <div class="art-preview"><canvas id="artPreview" width="320" height="200"></canvas></div>
-    <label class="drawer-label" for="artName">Name</label>
+    <label class="drawer-label" for="artName">Title</label>
     <input id="artName" class="text-input" maxlength="40">
     <div class="two">
       <label><span>Width (in)</span><input type="number" id="artW" min="0.5" step="any" inputmode="decimal"></label>
@@ -255,6 +256,20 @@
     </div>
     <div class="prints" id="artPrints" role="group" aria-label="Print sizes in inches"></div>
     <p class="hint" id="artSizeHint"></p>
+    <details class="more" id="artMore">
+      <summary>Artist, price and wall label</summary>
+      <label class="drawer-label" for="art-artist">Artist</label>
+      <input id="art-artist" class="text-input" maxlength="60" autocomplete="off" autocapitalize="words">
+      <label class="drawer-label" for="art-medium">Medium</label>
+      <input id="art-medium" class="text-input" maxlength="80" autocomplete="off" placeholder="Oil on canvas">
+      <div class="two">
+        <div><label class="drawer-label" for="art-year">Year</label><input id="art-year" class="text-input" maxlength="20" autocomplete="off" inputmode="numeric"></div>
+        <div><label class="drawer-label" for="art-price">Price</label><input id="art-price" class="text-input" maxlength="30" autocomplete="off" placeholder="$450"></div>
+      </div>
+      <label class="check"><input type="checkbox" id="artLabel"> Show a wall label beside it</label>
+      <label class="check" id="artLabelPriceRow"><input type="checkbox" id="artLabelPrice"> Price on the label</label>
+      <p class="hint">The label shows these details and the size on the wall and in saved pictures. Anything left empty is left out.</p>
+    </details>
     <div class="row left">
       <button class="chip-btn" id="artCrop">Crop &amp; straighten</button>
       <button class="chip-btn" id="artWhite">Save on white</button>

@@ -205,7 +205,9 @@
     put(store, v) { return this.run(store, 'readwrite', (s) => s.put(v)); },
     del(store, id) { return this.run(store, 'readwrite', (s) => s.delete(id)); },
   };
-  const artRecord = (a) => ({ id: a.id, name: a.name, src: a.src, rotation: a.rotation, crop: a.crop, quad: a.quad || null, quadRatio: a.quadRatio || null, widthCm: a.widthCm, created: a.created });
+  // what the artist writes about an artwork, and whether its label hangs beside it
+  const artInfo = (a) => ({ name: a.name, artist: a.artist || '', medium: a.medium || '', year: a.year || '', price: a.price || '', label: !!a.label, labelPrice: a.labelPrice !== false });
+  const artRecord = (a) => ({ id: a.id, ...artInfo(a), src: a.src, rotation: a.rotation, crop: a.crop, quad: a.quad || null, quadRatio: a.quadRatio || null, widthCm: a.widthCm, created: a.created });
   function persistArt(a) {
     clearTimeout(a._t);
     a._t = setTimeout(() => DB.put('artworks', artRecord(a)).catch(() => {}), 400);
@@ -273,15 +275,15 @@
     delete s.projectId; // saving or renaming a project is not something to undo
     delete s.projectName;
     if (state.camera) s.wallWidthCm = camPrevWidth; // the camera view has a scale of its own
-    s.arts = {}; // an artwork's size and crop belong to the artwork, not to its place on the wall
-    library.forEach((a) => { s.arts[a.id] = { widthCm: a.widthCm, rotation: a.rotation, crop: a.crop, quad: a.quad || null, quadRatio: a.quadRatio || null }; });
+    s.arts = {}; // an artwork's size, crop and details belong to the artwork, not to its place on the wall
+    library.forEach((a) => { s.arts[a.id] = { ...artInfo(a), widthCm: a.widthCm, rotation: a.rotation, crop: a.crop, quad: a.quad || null, quadRatio: a.quadRatio || null }; });
     return JSON.stringify(s);
   }
   function noteChange() {
     if (present === null) return;
     clearTimeout(stepTimer);
     stepTimer = setTimeout(() => {
-      const typing = document.activeElement && document.activeElement.type === 'number';
+      const typing = document.activeElement && document.activeElement.matches('input[type=number], #artModal .text-input');
       if (touching.size || typing) noteChange(); else commitStep();
     }, 500);
     updateUndoButtons();
@@ -327,7 +329,7 @@
       if (!was) return; // added since: it stays in the library
       const shape = (o) => JSON.stringify([o.rotation, o.crop, o.quad || null, o.quadRatio || null]);
       const reshaped = shape(a) !== shape(was);
-      if (!reshaped && a.widthCm === was.widthCm) return;
+      if (!reshaped && a.widthCm === was.widthCm && JSON.stringify(artInfo(a)) === JSON.stringify(artInfo(was))) return;
       Object.assign(a, was);
       if (reshaped) buildArt(a);
       persistArt(a);
@@ -446,7 +448,7 @@
     return a.art.width >= a.art.height ? longCm : longCm * a.art.width / a.art.height;
   }
   async function addArtwork(src, img, opts) {
-    const a = Object.assign({ id: newId('a'), name: nextArtName(), src, img, rotation: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, created: Date.now() }, opts || {});
+    const a = Object.assign({ id: newId('a'), name: nextArtName(), artist: (library.find((x) => x.artist) || {}).artist || '', src, img, rotation: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, created: Date.now() }, opts || {});
     buildArt(a);
     if (!a.widthCm) a.widthCm = defaultWidthFor(a, fromIn(20));
     library.unshift(a);
@@ -701,9 +703,7 @@
       g.clip();
       g.rotate(-p.tilt * Math.PI / 180);
       g.translate(-p.x, -p.y);
-      g.globalCompositeOperation = 'multiply';
-      const tall = isTall();
-      g.drawImage(light.map, tall ? 400 : 0, 0, tall ? 800 : W, H);
+      multiplyLight(g, light);
     } else {
       const lg = g.createLinearGradient(-hw, -hh, hw, hh);
       lg.addColorStop(0, 'rgba(255,255,255,0.07)');
@@ -712,6 +712,132 @@
       g.fillRect(-hw, -hh, d.ow, d.oh);
     }
     g.restore();
+  }
+
+  /* Wall labels: a small card beside an artwork with what the artist wrote about it. The text has a set size in the picture,
+     larger than on a real card, so it can be read in every room. */
+  const LABEL = { gap: 18, pad: 9, text: 145, clear: 8 };
+  const LABEL_FONT = '-apple-system, system-ui, "Segoe UI", sans-serif';
+  const measure = document.createElement('canvas').getContext('2d');
+  function wrapText(text, font, width) {
+    measure.font = font;
+    const lines = [];
+    let line = '';
+    const fits = (t) => measure.measureText(t).width <= width;
+    text.split(/\s+/).filter(Boolean).forEach((word) => {
+      if (line && fits(`${line} ${word}`)) { line += ' ' + word; return; }
+      if (line) lines.push(line);
+      line = '';
+      for (const ch of word) { // a word longer than the card is broken
+        if (line && !fits(line + ch)) { lines.push(line); line = ''; }
+        line += ch;
+      }
+    });
+    if (line) lines.push(line);
+    return lines;
+  }
+  function labelCard(a) {
+    const i = artInfo(a), rows = [];
+    const add = (text, style, size, color) => {
+      const font = `${style} ${size}px ${LABEL_FONT}`;
+      wrapText(text, font, LABEL.text).forEach((t) => rows.push({ t, font, size, color }));
+    };
+    add(i.artist, '600', 13, '#1b1b1d');
+    add([i.name.trim(), i.year.trim()].filter(Boolean).join(', '), 'italic 400', 12, '#1b1b1d');
+    add(i.medium, '400', 10.5, '#55555a');
+    add(fmtWH(a.widthCm, artH(a)), '400', 10.5, '#55555a');
+    if (i.labelPrice) add(i.price, '600', 11.5, '#1b1b1d');
+    let w = 0, y = LABEL.pad;
+    rows.forEach((o) => { measure.font = o.font; w = Math.max(w, measure.measureText(o.t).width); o.y = y + o.size; y += o.size * 1.32; });
+    return { rows, w: w + LABEL.pad * 2, h: y + LABEL.pad - 2 };
+  }
+  // Where furniture stands in front of the wall (a lamp, a plant), so a label isn't hung behind it.
+  let inFront = { key: '', data: null };
+  function hiddenAt(x, y) {
+    if (state.interiorId || state.camera || !scene().img) return false;
+    const sc = scene(), side = !!model() && isAngled(), w = 200, h = 125;
+    const key = `${sc.id}@${side}`;
+    if (inFront.key !== key) {
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const g = c.getContext('2d');
+      g.scale(w / W, h / H);
+      window.WM_drawScene(sc, g, 'front', null, side);
+      inFront = { key, data: null };
+      try { inFront.data = g.getImageData(0, 0, w, h).data; } catch (e) { /* the picture can't be read: labels then ignore the furniture */ }
+    }
+    if (!inFront.data) return false;
+    const q = side ? fwd(x, y) : { x, y };
+    const px = Math.floor(q.x * w / W), py = Math.floor(q.y * h / H);
+    return px >= 0 && py >= 0 && px < w && py < h && inFront.data[(py * w + px) * 4 + 3] > 60;
+  }
+  function isHidden(x, y, w, h) {
+    for (let i = 0; i <= 12; i++) for (let j = 0; j <= 8; j++) if (hiddenAt(x + w * i / 12, y + h * j / 8)) return true;
+    return false;
+  }
+  // Each label goes to the right of its artwork, level with the bottom edge. Where there is no room it goes to the left,
+  // then underneath, and then to the nearest free bit of wall around the hung pieces.
+  function placeLabels(vk) {
+    const pieces = state.pieces.filter((p) => artOf(p) && artOf(p).label);
+    if (!pieces.length) return [];
+    const v = VIEWS[vk], m = LABEL.clear;
+    let x0 = v.x, x1 = v.x + v.w;
+    if (isAngled()) { x0 = inv(x0, H / 2).x; x1 = inv(x1, H / 2).x; }
+    x0 = Math.max(0, x0) + m; x1 = Math.min(W, x1) - m;
+    const boxOf = (p) => { // a tilted piece takes a little more room
+      const d = pieceDims(p), t = Math.abs(p.tilt) * Math.PI / 180;
+      const w = d.ow * Math.cos(t) + d.oh * Math.sin(t), h = d.oh * Math.cos(t) + d.ow * Math.sin(t);
+      return { x: p.x - w / 2, y: p.y - h / 2, w, h };
+    };
+    const taken = state.pieces.map(boxOf);
+    const top = Math.max(m, Math.min(...taken.map((b) => b.y)) - 140), low = Math.min(H - m, Math.max(...taken.map((b) => b.y + b.h)) + 140);
+    return pieces.map((p) => {
+      const c = labelCard(artOf(p)), b = boxOf(p);
+      const free = ([x, y]) => x >= x0 && x + c.w <= x1 && y >= m && y + c.h <= H - m
+        && !taken.some((t) => x < t.x + t.w + m && x + c.w + m > t.x && y < t.y + t.h + m && y + c.h + m > t.y)
+        && !isHidden(x, y, c.w, c.h);
+      const level = b.y + b.h - c.h, under = b.y + b.h + LABEL.gap;
+      let at = [[b.x + b.w + LABEL.gap, level], [b.x - LABEL.gap - c.w, level], [b.x, under], [b.x + b.w - c.w, under]].find(free);
+      if (!at) {
+        let best = Infinity;
+        for (let y = top; y + c.h <= low; y += 12) for (let x = x0; x + c.w <= x1; x += 12) {
+          const far = Math.hypot(Math.max(0, x - b.x - b.w, b.x - x - c.w), Math.max(0, y - b.y - b.h, b.y - y - c.h));
+          if (far < best && free([x, y])) { best = far; at = [x, y]; }
+        }
+      }
+      // a full wall: on the corner of its own artwork, where it can at least be read
+      if (!at) at = [clamp(b.x + b.w - c.w - m, x0, Math.max(x0, x1 - c.w)), clamp(level - m, m, H - m - c.h)];
+      const box = { x: at[0], y: at[1], w: c.w, h: c.h, rows: c.rows, lit: p.light };
+      taken.push(box);
+      return box;
+    });
+  }
+  function drawLabel(g, l, light) {
+    g.save();
+    const sh = light ? light.shadow : { x: 1, y: 2, a: 0.35 };
+    const far = Math.hypot(sh.x, sh.y) || 1;
+    g.shadowColor = `rgba(18,12,8,${sh.a})`;
+    g.shadowBlur = 5 * renderScale;
+    g.shadowOffsetX = 2.5 * sh.x / far * renderScale;
+    g.shadowOffsetY = 2.5 * sh.y / far * renderScale;
+    g.fillStyle = '#fbfaf7';
+    g.fillRect(l.x, l.y, l.w, l.h);
+    g.shadowColor = 'transparent';
+    g.textAlign = 'left';
+    g.textBaseline = 'alphabetic';
+    l.rows.forEach((o) => { g.font = o.font; g.fillStyle = o.color; g.fillText(o.t, l.x + LABEL.pad, l.y + o.y); });
+    if (light && l.lit) {
+      g.beginPath();
+      g.rect(l.x, l.y, l.w, l.h);
+      g.clip();
+      multiplyLight(g, light);
+    }
+    g.restore();
+  }
+  function multiplyLight(g, light) {
+    const tall = isTall();
+    g.globalCompositeOperation = 'multiply';
+    g.drawImage(light.map, tall ? 400 : 0, 0, tall ? 800 : W, H);
   }
 
   function uiScale() {
@@ -822,7 +948,7 @@
   }
 
   // Compose the straight-on picture of the wall in "flat" coordinates (1600 x 1000).
-  function composeFlat(c, scale, forExport) {
+  function composeFlat(c, scale, forExport, vk) {
     const w = Math.round(W * scale), h = Math.round(H * scale);
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     const g = c.getContext('2d');
@@ -833,6 +959,7 @@
     drawBackground(g, scale, false);
     const light = roomLight();
     state.pieces.forEach((p) => drawPiece(g, p, null, angled, light));
+    placeLabels(vk).forEach((l) => drawLabel(g, l, light));
     drawBackground(g, scale, true);
     const s = selected();
     if (s && !forExport) {
@@ -910,7 +1037,7 @@
   }
 
   // 3D rooms seen from the side: the side picture, then the art laid onto its wall, then the furniture in front.
-  function composeSide(bufs, scale, forExport) {
+  function composeSide(bufs, scale, forExport, vk) {
     const [flat, dst] = bufs;
     const w = Math.round(W * scale), h = Math.round(H * scale);
     for (const c of bufs) if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
@@ -923,10 +1050,11 @@
       renderScale = 1;
     };
     // The camera is level, so upright lines stay upright and every column of pixels comes from one column of the wall.
-    const lay = (pieces) => {
+    const lay = (pieces, labels = []) => {
       if (!pieces.length) return;
       const r = pieces.map((p) => { const d = pieceDims(p); return { p, r: Math.hypot(d.ow, d.oh) / 2 + 60 }; });
-      const x0 = Math.max(0, Math.min(...r.map((o) => o.p.x - o.r))), x1 = Math.min(W, Math.max(...r.map((o) => o.p.x + o.r)));
+      const x0 = Math.max(0, Math.min(...r.map((o) => o.p.x - o.r), ...labels.map((l) => l.x - 20)));
+      const x1 = Math.min(W, Math.max(...r.map((o) => o.p.x + o.r), ...labels.map((l) => l.x + l.w + 20)));
       g.setTransform(1, 0, 0, 1, 0, 0);
       const a = Math.max(0, Math.floor(fwd(x0, 0).x * scale)), b = Math.min(w, Math.ceil(fwd(x1, 0).x * scale));
       for (let X = a; X < b; X++) {
@@ -939,8 +1067,12 @@
     g.setTransform(scale, 0, 0, scale, 0, 0);
     drawBackground(g, scale, false);
     const q = scene().quad, from = q[2][1] - q[1][1] > q[3][1] - q[0][1] ? 'right' : 'left'; // the taller end of the wall is the nearer one
-    layer((c) => state.pieces.forEach((p) => drawPiece(c, p, null, from, roomLight())));
-    lay(state.pieces);
+    const labels = placeLabels(vk);
+    layer((c) => {
+      state.pieces.forEach((p) => drawPiece(c, p, null, from, roomLight()));
+      labels.forEach((l) => drawLabel(c, l, roomLight()));
+    });
+    lay(state.pieces, labels);
     g.setTransform(scale, 0, 0, scale, 0, 0);
     drawBackground(g, scale, true);
     const s = selected();
@@ -957,9 +1089,9 @@
   function renderInto(out, scale, forExport, vk, bufs) {
     const v = VIEWS[vk];
     let src;
-    if (isAngled() && model()) src = composeSide(bufs, scale, forExport);
+    if (isAngled() && model()) src = composeSide(bufs, scale, forExport, vk);
     else {
-      const flat = composeFlat(bufs[0], scale, forExport);
+      const flat = composeFlat(bufs[0], scale, forExport, vk);
       src = isAngled() ? warp(flat, bufs[1], scale) : flat;
     }
     const ow = Math.round(v.w * scale), oh = Math.round(v.h * scale);
@@ -1594,8 +1726,14 @@
     modalArt = a;
     $('artTitle').textContent = isNew ? 'How big is it?' : 'Artwork details';
     $('artName').value = a.name;
+    DETAILS.forEach((k) => { $('art-' + k).value = a[k] || ''; });
+    $('artLabel').checked = !!a.label;
+    $('artLabelPrice').checked = a.labelPrice !== false;
+    $('artMore').open = false;
     fillArtModal();
+    showLabelOptions();
     $('artModal').hidden = false;
+    document.querySelector('#artModal .modal-card').scrollTop = 0;
     if (isNew) setTimeout(() => $('artW').select(), 50);
   }
   function fillArtModal(skip) {
@@ -1610,13 +1748,27 @@
     const s = Math.min(c.width / a.thumb.width, c.height / a.thumb.height);
     g.drawImage(a.thumb, (c.width - a.thumb.width * s) / 2, (c.height - a.thumb.height * s) / 2, a.thumb.width * s, a.thumb.height * s);
   }
+  const DETAILS = ['artist', 'medium', 'year', 'price'];
+  function showLabelOptions() {
+    $('artLabelPriceRow').hidden = !modalArt.label || !(modalArt.price || '').trim();
+  }
+  function detailChanged() {
+    persistArt(modalArt);
+    showLabelOptions();
+    markDirty();
+    requestRender();
+  }
+  DETAILS.forEach((k) => $('art-' + k).addEventListener('input', (e) => { modalArt[k] = e.target.value; detailChanged(); }));
+  $('artLabel').addEventListener('change', (e) => { modalArt.label = e.target.checked; detailChanged(); });
+  $('artLabelPrice').addEventListener('change', (e) => { modalArt.labelPrice = e.target.checked; detailChanged(); });
+  $('artMore').addEventListener('toggle', () => { if ($('artMore').open) $('artMore').scrollIntoView({ block: 'start' }); });
   function artChanged() {
     persistArt(modalArt);
     rearrangeIfLayout();
     markDirty();
     requestRender();
   }
-  $('artName').addEventListener('input', (e) => { modalArt.name = e.target.value.slice(0, 40) || 'Artwork'; persistArt(modalArt); });
+  $('artName').addEventListener('input', (e) => { modalArt.name = e.target.value.slice(0, 40) || 'Artwork'; detailChanged(); });
   $('artW').addEventListener('input', (e) => { const v = parseFloat(e.target.value); if (v > 0) { modalArt.widthCm = clamp(fromIn(v), 1, 1000); fillArtModal('w'); artChanged(); } });
   // A straightened photo's shape is an estimate, so its height can be corrected without changing the width.
   $('artH').addEventListener('change', (e) => {

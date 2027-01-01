@@ -505,6 +505,35 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     got = await print('printSizes', 1);
     expect('an empty spot becomes exactly 11 x 14', got === '11|14|01000|', got);
     await p.screenshot({ path: `${out}/${tag}-11-empty-print.png` });
+    // artwork details and the wall label
+    await tap('btnCenter'); await p.evaluate(() => document.querySelectorAll('.art-card')[1].click()); await sleep(900);
+    const plain = await wall();
+    await p.evaluate(() => document.querySelectorAll('.art-card .dots')[1].click()); await sleep(200);
+    await p.click('#artMore summary'); await sleep(200);
+    await p.evaluate(() => [['artist', 'Ada Example'], ['medium', 'Oil on canvas'], ['year', '2026'], ['price', '$450']].forEach(([k, v]) => {
+      const i = document.getElementById('art-' + k); i.value = v; i.dispatchEvent(new Event('input'));
+    }));
+    await sleep(900);
+    expect('details alone put nothing on the wall', await look() === plain, '');
+    await p.click('#artLabel'); await sleep(900);
+    const priced = await look();
+    expect('the wall label shows beside the piece', priced !== plain, '');
+    await check('Done stays on screen with the details open', () => { const r = document.getElementById('artDone').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+    await p.screenshot({ path: `${out}/${tag}-12-details.png` });
+    await p.click('#artLabelPrice'); await sleep(900);
+    expect('the price can be left off the label', await look() !== priced, '');
+    await p.click('#artLabelPrice'); await sleep(900);
+    await p.click('#artDone'); await sleep(900);
+    await p.screenshot({ path: `${out}/${tag}-12-label.png` });
+    await tap('btnUndo'); await tap('btnUndo'); await tap('btnUndo'); await sleep(200);
+    expect('undo takes the wall label away', await wall() === plain, '');
+    await tap('btnRedo'); await sleep(900);
+    expect('redo brings the wall label back', await wall() === priced, '');
+    await p.reload(); await sleep(1500);
+    expect('the label is still there after reopening', await wall() === priced, '');
+    await p.evaluate(() => document.querySelectorAll('.art-card .dots')[1].click());
+    await check('the details are kept after reopening', () => ['artist', 'medium', 'year', 'price'].map((k) => document.getElementById('art-' + k).value).join('|') === 'Ada Example|Oil on canvas|2026|$450' && document.getElementById('artLabel').checked);
+    await tap('artDone');
     await ctx.close();
   }
   await offline().catch((e) => errs.push(`offline: ${e.message}`));

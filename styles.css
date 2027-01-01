@@ -272,6 +272,16 @@ input[type=range]:disabled { opacity: .35; }
 .art-preview { background: #121316; border-radius: 10px; display: flex; justify-content: center; padding: 8px; }
 .art-preview canvas { max-width: 100%; height: auto; }
 
+/* artwork details: the extra fields stay folded away, and Done stays on screen while they are open */
+.more { margin-top: 14px; border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; scroll-margin-top: 8px; }
+.more summary { padding: 12px 0; font-size: 14px; font-weight: 600; cursor: pointer; }
+.more[open] { padding-bottom: 12px; }
+.more .drawer-label { margin: 12px 0 6px; }
+.more summary + .drawer-label { margin-top: 2px; }
+.more .two { margin-top: 0; }
+.more .check { min-height: 32px; margin: 10px 0 0; }
+.keep-actions .modal-actions { position: sticky; bottom: -20px; margin: 12px -20px -20px; padding: 10px 20px 20px; background: var(--sheet); }
+
 .project-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
 .project-card { background: var(--card); border-radius: 12px; overflow: hidden; }
 .project-card img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; cursor: pointer; background: #111; }

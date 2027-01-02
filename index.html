@@ -297,6 +297,13 @@
         <button data-v="portrait">Portrait</button>
       </div>
     </div>
+    <div class="drawer-label" id="expMarkLabel">Your name on the picture</div>
+    <div class="seg" id="expMark" role="group" aria-labelledby="expMarkLabel">
+      <button data-v="off">Off</button>
+      <button data-v="corner">Signature</button>
+      <button data-v="across">Watermark</button>
+    </div>
+    <input id="expMarkText" class="text-input" maxlength="40" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Your name or @handle" aria-labelledby="expMarkLabel" hidden>
     <div class="modal-actions">
       <button class="btn ghost" id="exportCancel">Cancel</button>
       <button class="btn" id="exportShare" hidden>Share</button>

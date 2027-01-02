@@ -28,6 +28,7 @@ WallMuse also opens without internet. Open it once from its icon while you are o
 - **Layouts**: single, side by side, stacked, three in a row, grids and salon walls. Change the space between pieces.
 - **AR button**: camera view that shows your art over your real wall (needs the web link, not the file).
 - **Save picture**: Wide, Square or Portrait image. On iPhone and iPad tap **Save to Photos**, then **Save Image**. You can also touch and hold the picture in the dialog. Pick **White background** there to save one painting by itself on plain white, with no room, frame or shadow and in its exact colours. The same picture is under ⋮ on any artwork, as **Save on white**, so it doesn't have to be on the wall.
+- **Your name on the picture**: in Save picture, choose **Signature** for your name or @handle small in the bottom corner, or **Watermark** to repeat it faintly across the picture. It is off until you choose it, and your name is remembered. Room pictures and white background pictures each keep their own choice. On white, the signature goes under the painting, never on it.
 - **Messages**: short tips and confirmations show at the bottom of the room picture, just above the controls, and go away when you open a window or the menu.
 - **Menu (☰)**: project name, Save project, My projects, New mockup.
 

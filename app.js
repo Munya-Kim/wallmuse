@@ -2571,8 +2571,92 @@
     g.fillStyle = '#ffffff';
     g.fillRect(0, 0, c.width, c.height);
     g.drawImage(a.art, am, am, aw, ah);
+    addName(c, { x: am, y: am, w: aw, h: ah });
     return c;
   }
+  // The artist's name on saved pictures: small in the corner, or faintly repeated across. The name is remembered, and so is
+  // the choice for each kind of picture, so a painting on white stays plain until a name is asked for there too.
+  const mark = Object.assign({ text: '', room: 'off', white: 'off' }, JSON.parse(localStorage.getItem('wm_mark') || '{}'));
+  const saveMark = () => localStorage.setItem('wm_mark', JSON.stringify(mark));
+  const MARK_FONT = '-apple-system, system-ui, "Segoe UI", sans-serif';
+  // art: where the painting is in a picture on white. The signature then goes under it and the watermark only over it.
+  function addName(c, art) {
+    const text = mark.text.trim(), how = mark[art ? 'white' : 'room'];
+    if (!text || how === 'off') return;
+    const g = c.getContext('2d');
+    const box = art || { x: 0, y: 0, w: c.width, h: c.height };
+    const font = (size) => { g.font = `600 ${size}px ${MARK_FONT}`; return g.measureText(text).width; };
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.textBaseline = 'middle';
+    if (how === 'across') {
+      const size = Math.min(box.w, box.h) * 0.05, step = font(size) + size * 2.5, row = size * 4;
+      const reach = Math.hypot(box.w, box.h) / 2;
+      g.beginPath();
+      g.rect(box.x, box.y, box.w, box.h);
+      g.clip();
+      g.translate(box.x + box.w / 2, box.y + box.h / 2);
+      g.rotate(-Math.PI / 6);
+      g.textAlign = 'center';
+      g.lineJoin = 'round';
+      g.lineWidth = size * 0.08;
+      g.strokeStyle = 'rgba(0,0,0,0.22)'; // the dark edge shows on light paint, the white on dark paint
+      g.fillStyle = 'rgba(255,255,255,0.34)';
+      const rows = Math.ceil(reach / row), cols = Math.ceil(reach / step) + 1;
+      for (let j = -rows; j <= rows; j++) for (let i = -cols; i <= cols; i++) {
+        const x = (i + (j % 2 ? 0.5 : 0)) * step;
+        g.strokeText(text, x, j * row);
+        g.fillText(text, x, j * row);
+      }
+    } else {
+      const margin = art ? art.y : Math.min(c.width, c.height) * 0.035;
+      let size = art ? margin * 0.36 : Math.min(c.width, c.height) * 0.026;
+      const room = art ? c.width - margin : c.width * 0.6;
+      size *= Math.min(1, room / font(size));
+      const w = font(size), right = art ? Math.max(art.x + art.w, (c.width + w) / 2) : c.width - margin;
+      const y = art ? c.height - margin / 2 : c.height - margin - size / 2;
+      g.textAlign = 'right';
+      if (art) g.fillStyle = '#3a3a3d';
+      else { // white on a dark floor, dark on a light one
+        const d = g.getImageData(Math.floor(right - w), Math.floor(y - size / 2), Math.ceil(w), Math.ceil(size)).data;
+        let sum = 0;
+        for (let i = 0; i < d.length; i += 4) sum += d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+        const light = sum / (d.length / 4) > 150;
+        g.fillStyle = light ? 'rgba(20,20,22,0.85)' : 'rgba(255,255,255,0.92)';
+        g.shadowColor = light ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.55)';
+        g.shadowBlur = size * 0.3;
+      }
+      g.fillText(text, right, y);
+    }
+    g.restore();
+  }
+  function showMark() {
+    document.querySelectorAll('#expMark button').forEach((x) => {
+      x.classList.toggle('on', x.dataset.v === mark[expKind]);
+      x.setAttribute('aria-pressed', x.dataset.v === mark[expKind]);
+    });
+    $('expMarkText').hidden = mark[expKind] === 'off';
+    $('expMarkText').value = mark.text;
+  }
+  document.querySelectorAll('#expMark button').forEach((b) => {
+    b.addEventListener('click', () => {
+      mark[expKind] = b.dataset.v;
+      saveMark();
+      showMark();
+      if (b.dataset.v !== 'off' && !mark.text.trim()) $('expMarkText').focus();
+      prepareExport();
+    });
+  });
+  let markTimer = 0;
+  $('expMarkText').addEventListener('input', (e) => {
+    mark.text = e.target.value;
+    saveMark();
+    expRun++; // the picture with the old name can't be saved any more
+    $('exportGo').disabled = $('exportShare').disabled = true;
+    clearTimeout(markTimer);
+    markTimer = setTimeout(prepareExport, 400);
+  });
+  $('expMarkText').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
   const hungArts = () => [...new Set(state.pieces.map(artOf).filter(Boolean))];
   function showExportOptions() {
     const white = expKind === 'white', arts = hungArts();
@@ -2586,6 +2670,7 @@
       b.addEventListener('click', () => { expArt = a; showExportOptions(); prepareExport(); });
       return b;
     }));
+    showMark();
   }
   function openExport(kind, art) {
     expKind = kind;
@@ -2607,6 +2692,7 @@
     }
     return new Promise((res, rej) => {
       const c = white ? renderOnWhite(expArt) : renderExport(expShape, EXPORT_SCALE);
+      if (!white) addName(c);
       c.toBlob((b) => (b ? res(b) : rej(new Error('Could not make the picture.'))), 'image/jpeg', 0.93);
     });
   }
@@ -2622,6 +2708,7 @@
     expUrl = '';
   }
   async function prepareExport() {
+    clearTimeout(markTimer);
     dropExport();
     const run = expRun;
     $('exportGo').disabled = $('exportShare').disabled = true;

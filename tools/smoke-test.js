@@ -383,6 +383,45 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await check('no shape is asked for on white', () => document.getElementById('expShapeRow').hidden);
     await check('the Save picture buttons are on screen', () => document.getElementById('exportCancel').getBoundingClientRect().bottom <= innerHeight);
     await p.screenshot({ path: `${out}/${tag}-7-save-white.png` });
+    // the artist's name on saved pictures. Each picture is boiled down to how dark it is, cell by cell, and compared with the plain one.
+    const cells = async () => {
+      await p.waitForFunction(() => document.getElementById('expPreview').naturalWidth > 0 && !document.getElementById('exportGo').disabled, { timeout: 15000 });
+      return p.evaluate(() => {
+        const im = document.getElementById('expPreview'), c = document.createElement('canvas'), g = c.getContext('2d');
+        const w = c.width = im.naturalWidth, h = c.height = im.naturalHeight;
+        g.drawImage(im, 0, 0);
+        const n = 12, sums = Array(n * n).fill(0), d = g.getImageData(0, 0, w, h).data;
+        for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) sums[Math.floor(y * n / h) * n + Math.floor(x * n / w)] += d[(y * w + x) * 4 + 1];
+        return sums.map((s) => s / (w * h / 4 / n / n));
+      });
+    };
+    const moved = (a, b) => a.map((v, i) => (Math.abs(v - b[i]) > 0.3 ? i : -1)).filter((i) => i >= 0);
+    const named = {};
+    for (const kind of ['white', 'room']) {
+      await p.click(`#expKind [data-v=${kind}]`);
+      await check(`no name on a ${kind} picture until it is asked for`, () => document.querySelector('#expMark .on').dataset.v === 'off' && document.getElementById('expMarkText').hidden);
+      const plain = await cells();
+      await p.click('#expMark [data-v=corner]');
+      if (kind === 'white') {
+        if (!await p.evaluate(() => document.activeElement.id === 'expMarkText')) errs.push(`${tag} check failed: the name box is ready to type in`);
+        if (moved(plain, await cells()).length) errs.push(`${tag} check failed: an empty name leaves the picture plain`);
+        await p.type('#expMarkText', '@ada.example');
+        await check('a picture with the old name cannot be saved', () => document.getElementById('exportGo').disabled);
+      }
+      named.corner = moved(plain, await cells());
+      if (!named.corner.length || !named.corner.every((i) => i >= 132 && i % 12 >= 6)) errs.push(`${tag} check failed: the signature is only in the bottom right corner of a ${kind} picture (${named.corner})`);
+      await check('the Save picture buttons are on screen with a name', () => document.getElementById('exportCancel').getBoundingClientRect().bottom <= innerHeight);
+      await p.screenshot({ path: `${out}/${tag}-7-sign-${kind}.png` });
+      await p.click('#expMark [data-v=across]');
+      named.across = moved(plain, await cells());
+      if (named.across.length < 50) errs.push(`${tag} check failed: the watermark covers a ${kind} picture (${named.across.length} of 144)`);
+      if (kind === 'white') await onWhite('the watermark stays on the painting');
+      await p.screenshot({ path: `${out}/${tag}-7-watermark-${kind}.png` });
+      if (kind === 'white') await p.click('#expMark [data-v=off]');
+    }
+    await p.click('#exportCancel'); await p.click('#btnExport'); await cells();
+    await check('the name and choice are remembered', () => document.querySelector('#expMark .on').dataset.v === 'across' && document.getElementById('expMarkText').value === '@ada.example');
+    await p.click('#expMark [data-v=off]'); await cells();
     await p.click('#exportCancel');
     await p.click('[data-sub=views]');
     await p.evaluate(() => document.querySelector('[data-view=angled]').click()); await sleep(300);
